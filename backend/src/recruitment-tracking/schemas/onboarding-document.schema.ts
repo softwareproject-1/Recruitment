@@ -40,3 +40,16 @@ export class OnboardingDocument extends Document {
 }
 
 export const OnboardingDocumentSchema = SchemaFactory.createForClass(OnboardingDocument);
+
+/**
+ * Attributes used in OnboardingDocument:
+ * - employeeId: string (required)
+ * - documentType: DocumentType (enum: ID, CONTRACT, CERTIFICATION, COMPLIANCE, OTHER, required)
+ * - documentName: string (required)
+ * - documentUrl: string (required)
+ * - uploadedDate: Date
+ * - expiryDate: Date
+ * - isVerified: boolean (default: false)
+ * - verifiedBy: string
+ * - verifiedDate: Date
+ */

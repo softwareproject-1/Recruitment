@@ -28,3 +28,10 @@ export class HiringProcessTemplate extends Document {
 }
 
 export const HiringProcessTemplateSchema = SchemaFactory.createForClass(HiringProcessTemplate);
+
+/**
+ * Attributes used in HiringProcessTemplate:
+ * - name: string (required)
+ * - stages: Array<Stage> (stage, order, percentage)
+ * - isActive: boolean (default: true)
+ */

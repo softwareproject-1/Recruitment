@@ -40,3 +40,12 @@ export class OnboardingChecklist extends Document {
 }
 
 export const OnboardingChecklistSchema = SchemaFactory.createForClass(OnboardingChecklist);
+
+/**
+ * Attributes used in OnboardingChecklist:
+ * - name: string (required)
+ * - department: string
+ * - tasks: Array<Task> (taskName, description, category, dueInDays, isRequired)
+ * - isActive: boolean (default: true)
+ * - createdBy: string
+ */

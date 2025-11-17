@@ -57,3 +57,22 @@ export class ExitSettlement extends Document {
 }
 
 export const ExitSettlementSchema = SchemaFactory.createForClass(ExitSettlement);
+
+/**
+ * Attributes used in ExitSettlement:
+ * - offboardingPlanId: Types.ObjectId (ref: OffboardingPlan, required)
+ * - employeeId: string (required)
+ * - unusedLeaveBalance: number (default: 0)
+ * - leaveEncashment: number (default: 0)
+ * - pendingDeductions: number (default: 0)
+ * - loanRecovery: number (default: 0)
+ * - severancePay: number (default: 0)
+ * - totalFinalPay: number (default: 0)
+ * - status: SettlementStatus (enum: PENDING, CALCULATED, APPROVED, PROCESSED)
+ * - calculatedBy: string
+ * - calculatedDate: Date
+ * - approvedBy: string
+ * - approvedDate: Date
+ * - processedDate: Date
+ * - benefitsTerminationDate: Date
+ */

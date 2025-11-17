@@ -48,3 +48,19 @@ export class JobPosting extends Document {
 }
 
 export const JobPostingSchema = SchemaFactory.createForClass(JobPosting);
+
+/**
+ * Attributes used in JobPosting:
+ * - title: string (required)
+ * - department: string (required)
+ * - description: string (required)
+ * - responsibilities: string[]
+ * - qualifications: string[]
+ * - benefits: string[]
+ * - status: JobStatus (enum: DRAFT, ACTIVE, CLOSED, FILLED)
+ * - hiringProcessTemplate: Types.ObjectId (ref: HiringProcessTemplate)
+ * - publishedDate: Date
+ * - closingDate: Date
+ * - employerBrandContent: string
+ * - postedBy: string
+ */

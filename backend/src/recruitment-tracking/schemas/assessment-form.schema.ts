@@ -18,3 +18,10 @@ export class AssessmentForm extends Document {
 }
 
 export const AssessmentFormSchema = SchemaFactory.createForClass(AssessmentForm);
+
+/**
+ * Attributes used in AssessmentForm:
+ * - roleName: string (required)
+ * - criteria: Array<Criterion> (criterion, weight, maxScore)
+ * - isActive: boolean (default: true)
+ */

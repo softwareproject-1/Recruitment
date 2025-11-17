@@ -47,3 +47,16 @@ export class ClearanceTask extends Document {
 }
 
 export const ClearanceTaskSchema = SchemaFactory.createForClass(ClearanceTask);
+
+/**
+ * Attributes used in ClearanceTask:
+ * - offboardingPlanId: Types.ObjectId (ref: OffboardingPlan, required)
+ * - department: ClearanceDepartment (enum: IT, FINANCE, FACILITIES, HR, LINE_MANAGER, required)
+ * - taskDescription: string (required)
+ * - status: ClearanceStatus (enum: PENDING, IN_PROGRESS, COMPLETED, NOT_APPLICABLE)
+ * - assignedTo: string
+ * - completedBy: string
+ * - completedDate: Date
+ * - comments: string
+ * - isRequired: boolean (default: false)
+ */
