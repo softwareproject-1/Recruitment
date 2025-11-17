@@ -37,3 +37,16 @@ export class Application extends Document {
 }
 
 export const ApplicationSchema = SchemaFactory.createForClass(Application);
+
+/**
+ * Attributes used in Application:
+ * - candidateId: Types.ObjectId (ref: Candidate, required)
+ * - jobId: Types.ObjectId (ref: JobPosting, required)
+ * - currentStage: HiringStage (enum: APPLICATION_RECEIVED, SCREENING, ASSESSMENT, INTERVIEW, OFFER, HIRED, REJECTED)
+ * - progressPercentage: number (default: 0)
+ * - stageHistory: Array<History> (stage, date, notes)
+ * - appliedDate: Date
+ * - lastUpdated: Date
+ * - isRejected: boolean (default: false)
+ * - rejectionReason: string
+ */

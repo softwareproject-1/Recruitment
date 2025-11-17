@@ -53,3 +53,17 @@ export class EquipmentAllocation extends Document {
 }
 
 export const EquipmentAllocationSchema = SchemaFactory.createForClass(EquipmentAllocation);
+
+/**
+ * Attributes used in EquipmentAllocation:
+ * - employeeId: string (required)
+ * - equipmentType: EquipmentType (enum: LAPTOP, MONITOR, KEYBOARD, MOUSE, HEADSET, ACCESS_CARD, DESK, CHAIR, OTHER, required)
+ * - equipmentId: string
+ * - serialNumber: string
+ * - status: AllocationStatus (enum: RESERVED, ALLOCATED, RETURNED)
+ * - allocatedDate: Date
+ * - returnDate: Date
+ * - allocatedBy: string
+ * - location: string
+ * - notes: string
+ */

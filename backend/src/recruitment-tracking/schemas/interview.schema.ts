@@ -55,3 +55,20 @@ export class Interview extends Document {
 }
 
 export const InterviewSchema = SchemaFactory.createForClass(Interview);
+
+/**
+ * Attributes used in Interview:
+ * - applicationId: Types.ObjectId (ref: Application, required)
+ * - candidateId: Types.ObjectId (ref: Candidate, required)
+ * - jobId: Types.ObjectId (ref: JobPosting, required)
+ * - assessmentFormId: Types.ObjectId (ref: AssessmentForm)
+ * - scheduledDate: Date (required)
+ * - duration: number (in minutes, required)
+ * - location: string
+ * - meetingLink: string
+ * - panelMembers: string[] (Employee IDs)
+ * - status: InterviewStatus (enum: SCHEDULED, COMPLETED, CANCELLED, NO_SHOW)
+ * - feedback: Array<Feedback> (memberId, score, feedback)
+ * - overallScore: number
+ * - scheduledBy: string
+ */

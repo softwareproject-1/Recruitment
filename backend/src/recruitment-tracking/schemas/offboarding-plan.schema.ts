@@ -54,3 +54,18 @@ export class OffboardingPlan extends Document {
 }
 
 export const OffboardingPlanSchema = SchemaFactory.createForClass(OffboardingPlan);
+
+/**
+ * Attributes used in OffboardingPlan:
+ * - employeeId: string (required)
+ * - type: OffboardingType (enum: RESIGNATION, TERMINATION, RETIREMENT, CONTRACT_END, required)
+ * - reason: string (required)
+ * - lastWorkingDate: Date (required)
+ * - status: OffboardingStatus (enum: INITIATED, PENDING_APPROVAL, APPROVED, IN_PROGRESS, COMPLETED, REJECTED)
+ * - initiatedBy: string
+ * - initiatedDate: Date
+ * - approvedBy: string
+ * - approvedDate: Date
+ * - progressPercentage: number (default: 0)
+ * - notes: string
+ */

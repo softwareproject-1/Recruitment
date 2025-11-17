@@ -24,3 +24,12 @@ export class JobTemplate extends Document {
 }
 
 export const JobTemplateSchema = SchemaFactory.createForClass(JobTemplate);
+
+/**
+ * Attributes used in JobTemplate:
+ * - title: string (required)
+ * - department: string (required)
+ * - descriptionTemplate: Object (responsibilities[], qualifications[], benefits[])
+ * - isActive: boolean (default: true)
+ * - createdBy: string
+ */

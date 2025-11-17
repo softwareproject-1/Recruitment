@@ -71,3 +71,15 @@ export class OnboardingPlan extends Document {
 }
 
 export const OnboardingPlanSchema = SchemaFactory.createForClass(OnboardingPlan);
+
+/**
+ * Attributes used in OnboardingPlan:
+ * - employeeId: string (required, unique)
+ * - checklistId: Types.ObjectId (ref: OnboardingChecklist, required)
+ * - startDate: Date (required)
+ * - status: OnboardingStatus (enum: NOT_STARTED, IN_PROGRESS, COMPLETED)
+ * - tasks: Array<Task> (taskName, description, category, dueDate, status, completedDate, assignedTo, notes)
+ * - progressPercentage: number (0-100)
+ * - contractSignedDate: Date
+ * - createdBy: string
+ */

@@ -80,3 +80,27 @@ export class Offer extends Document {
 }
 
 export const OfferSchema = SchemaFactory.createForClass(Offer);
+
+/**
+ * Attributes used in Offer:
+ * - applicationId: Types.ObjectId (ref: Application, required)
+ * - candidateId: Types.ObjectId (ref: Candidate, required)
+ * - jobId: Types.ObjectId (ref: JobPosting, required)
+ * - offerAmount: number (required)
+ * - signingBonus: number (default: 0)
+ * - startDate: Date (required)
+ * - position: string (required)
+ * - department: string
+ * - employmentType: EmploymentType (enum: FULL_TIME, PART_TIME, CONTRACT, INTERNSHIP)
+ * - probationPeriod: number (in months)
+ * - benefits: string[]
+ * - status: OfferStatus (enum: DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED)
+ * - sentDate: Date
+ * - expiryDate: Date
+ * - responseDate: Date
+ * - signedOfferUrl: string
+ * - offerLetterTemplate: string
+ * - approvedBy: string
+ * - approvalDate: Date
+ * - notes: string
+ */

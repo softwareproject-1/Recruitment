@@ -37,4 +37,18 @@ export class Candidate extends Document {
   }>;
 }
 
-export const CandidateSchema = SchemaFactory.createForClass(Candidate);// Candidate Schema
+export const CandidateSchema = SchemaFactory.createForClass(Candidate);
+
+/**
+ * Attributes used in Candidate:
+ * - firstName: string (required)
+ * - lastName: string (required)
+ * - email: string (required, unique)
+ * - phone: string
+ * - cvUrl: string
+ * - consentGiven: boolean (default: false)
+ * - consentDate: Date
+ * - isReferral: boolean (default: false)
+ * - referredBy: string
+ * - applicationHistory: Array<History> (jobId, appliedDate)
+ */
