@@ -1,60 +1,98 @@
-Recruitment Subsystem
-Overview
-The Recruitment Subsystem is a core component of the HR Management System that manages the entire employee recruitment lifecycle. This module handles everything from job design and candidate application tracking to offer generation and pre-boarding preparation. It ensures a seamless transition of successful candidates into the onboarding phase while maintaining data consistency across all integrated HR modules.
+<p align="center">
+  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
+</p>
 
-Team Members
+[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
+[circleci-url]: https://circleci.com/gh/nestjs/nest
 
-Saif
+  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
+    <p align="center">
+<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
+<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
+<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
+<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
+<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
+<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
+<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
+  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
+    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
+  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
+</p>
+  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
+  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
- Ramez
+## Description
 
-Ahmed Ramy
+[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
-Key Features
+## Project setup
 
-Phase 1: Recruitment (REC)
+```bash
+$ npm install
+```
 
-Job Design & Posting: Create and publish job positions based on organizational needs
+## Compile and run the project
 
-Candidate Application & Tracking: Manage applicant pipeline from submission to evaluation
+```bash
+# development
+$ npm run start
 
-Evaluation & Communication: Streamline candidate assessment and communication processes
+# watch mode
+$ npm run start:dev
 
-Offer Generation & Acceptance: Generate formal job offers and track acceptance status
+# production mode
+$ npm run start:prod
+```
 
-Pre-boarding Trigger: Automatically initiate pre-boarding tasks upon offer acceptance
+## Run tests
 
-Phase 2: Onboarding (ONB) - Integrated Component
+```bash
+# unit tests
+$ npm run test
 
-Onboarding Checklist: Create personalized task lists for new hires
+# e2e tests
+$ npm run test:e2e
 
-Document Collection: Secure digital collection of required documentation
+# test coverage
+$ npm run test:cov
+```
 
-Access Provisioning: Coordinate with IT for system access setup
+## Deployment
 
-Resource Assignment: Manage equipment and workspace allocation
+When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
 
-Payroll & Benefits Initiation: Begin compensation and benefits setup
+If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
 
-Phase 3: Offboarding (OFF) - Integrated Component
+```bash
+$ npm install -g @nestjs/mau
+$ mau deploy
+```
 
-Structured Exit Process: Manage resignation and termination workflows
+With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
 
-Clearance Management: Coordinate asset recovery and access revocation
+## Resources
 
-Final Settlements: Process final payments and benefit closures
+Check out a few resources that may come in handy when working with NestJS:
 
-Technical Integration
-Dependencies
-Employee Profile Module: Candidate data synchronization
+- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
+- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
+- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
+- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
+- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
+- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
+- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
+- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
 
-Organizational Structure Module: Position and department alignment
+## Support
 
-Payroll Module: Compensation structure and offer details
+Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
 
-Data Flow
-Successful recruitment → Automatic employee profile creation
+## Stay in touch
 
-Position requirements → Organizational structure validation
+- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
+- Website - [https://nestjs.com](https://nestjs.com/)
+- Twitter - [@nestframework](https://twitter.com/nestframework)
 
-Offer details → Payroll system preparation
+## License
+
+Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).

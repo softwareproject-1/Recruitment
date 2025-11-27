@@ -1,1 +1,0 @@
-# Frontend - Recruitment Subsystem

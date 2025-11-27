@@ -1,1 +1,0 @@
-// useApplications hook

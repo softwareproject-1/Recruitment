@@ -1,1 +1,0 @@
-// Candidate Status Update Template

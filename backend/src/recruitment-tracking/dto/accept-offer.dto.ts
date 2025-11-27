@@ -1,1 +1,0 @@
-// Accept Offer DTO

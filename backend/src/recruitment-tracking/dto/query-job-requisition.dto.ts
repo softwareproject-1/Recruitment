@@ -1,1 +1,0 @@
-// Query Job Requisition DTO
