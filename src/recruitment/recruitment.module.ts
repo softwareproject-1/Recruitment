@@ -1,7 +1,15 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+
+// --- Controllers ---
 import { RecruitmentController } from './controllers/recruitment.controller';
+import { OnboardingController } from './controllers/onboarding.controller';
+import { OffboardingController } from './controllers/offboarding.controller';
+
+// --- Services ---
 import { RecruitmentService } from './services/recruitment.service';
+import { OnboardingService } from './services/onboarding.service';
+import { OffboardingService } from './services/offboarding.service';
 
 // --- Recruitment Models ---
 import { JobTemplate, JobTemplateSchema } from './models/job-template.schema';
@@ -16,10 +24,9 @@ import { Contract, ContractSchema } from './models/contract.schema';
 import { Document, DocumentSchema } from './models/document.schema';
 import { TerminationRequest, TerminationRequestSchema } from './models/termination-request.schema';
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
+import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
 
 // --- Subsystem Modules (Dependencies) ---
-// These are required because Recruitment interacts with Employee Profile, Org Structure,
-// Payroll, Leaves, Performance, and Time Management as per the requirements.
 import { EmployeeProfileModule } from '../employee-profile/employee-profile.module';
 import { OrganizationStructureModule } from '../organization-structure/organization-structure.module';
 import { LeavesModule } from '../leaves/leaves.module';
@@ -29,8 +36,8 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
 
 @Module({
   imports: [
-    // 1. Register Mongoose Schemas for this module
     MongooseModule.forFeature([
+      // Core Recruitment Schemas
       { name: JobTemplate.name, schema: JobTemplateSchema },
       { name: JobRequisition.name, schema: JobRequisitionSchema },
       { name: Application.name, schema: ApplicationSchema },
@@ -43,18 +50,31 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: Document.name, schema: DocumentSchema },
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
+      { name: Onboarding.name, schema: OnboardingSchema },
     ]),
 
-    // 2. Import External Modules so their Services can be injected
-    EmployeeProfileModule,       // For Candidate & User creation/retrieval
-    OrganizationStructureModule, // For Job Titles, Departments, Positions
-    LeavesModule,                // For checking leave balances during offboarding
-    PerformanceModule,           // For checking performance scores during termination
-    TimeManagementModule,        // For checking interviewer availability
-    PayrollExecutionModule,      // For triggering payroll (signing bonus, final settlement)
+    // External Modules
+    EmployeeProfileModule,
+    OrganizationStructureModule,
+    LeavesModule,
+    PerformanceModule,
+    TimeManagementModule,
+    PayrollExecutionModule,
   ],
-  controllers: [RecruitmentController],
-  providers: [RecruitmentService],
-  exports: [RecruitmentService],
+  controllers: [
+    RecruitmentController,
+    OnboardingController,
+    OffboardingController,
+  ],
+  providers: [
+    RecruitmentService,
+    OnboardingService,
+    OffboardingService,
+  ],
+  exports: [
+    RecruitmentService,
+    OnboardingService,
+    OffboardingService,
+  ],
 })
 export class RecruitmentModule {}
