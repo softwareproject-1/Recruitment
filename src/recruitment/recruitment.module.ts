@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RecruitmentController } from './controllers/recruitment.controller';
+import { OnboardingController } from './controllers/onboarding.controller';
 import { RecruitmentService } from './services/recruitment.service';
+import { OnboardingService } from './services/onboarding.service';
+import { NotificationService } from './services/notification.service';
 
 // --- Recruitment Models ---
 import { JobTemplate, JobTemplateSchema } from './models/job-template.schema';
@@ -16,6 +19,11 @@ import { Contract, ContractSchema } from './models/contract.schema';
 import { Document, DocumentSchema } from './models/document.schema';
 import { TerminationRequest, TerminationRequestSchema } from './models/termination-request.schema';
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
+import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
+
+// --- Employee Profile Model (for ONB-002) ---
+import { EmployeeProfile, EmployeeProfileSchema } from '../employee-profile/models/employee-profile.schema';
+import { Candidate, CandidateSchema } from '../employee-profile/models/candidate.schema';
 
 // --- Subsystem Modules (Dependencies) ---
 // These are required because Recruitment interacts with Employee Profile, Org Structure,
@@ -43,6 +51,10 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: Document.name, schema: DocumentSchema },
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
+      { name: Onboarding.name, schema: OnboardingSchema },
+      // Employee Profile models for ONB-002 (Create Employee from Contract)
+      { name: EmployeeProfile.name, schema: EmployeeProfileSchema },
+      { name: Candidate.name, schema: CandidateSchema },
     ]),
 
     // 2. Import External Modules so their Services can be injected
@@ -53,8 +65,8 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
     TimeManagementModule,        // For checking interviewer availability
     PayrollExecutionModule,      // For triggering payroll (signing bonus, final settlement)
   ],
-  controllers: [RecruitmentController],
-  providers: [RecruitmentService],
-  exports: [RecruitmentService],
+  controllers: [RecruitmentController, OnboardingController],
+  providers: [RecruitmentService, OnboardingService, NotificationService],
+  exports: [RecruitmentService, OnboardingService],
 })
 export class RecruitmentModule {}
