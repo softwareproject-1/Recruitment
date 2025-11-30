@@ -24,6 +24,10 @@ export class CreateOnboardingWithProvisioningDto {
   @IsNotEmpty()
   employeeId: string;
 
+  @IsMongoId()
+  @IsNotEmpty()
+  contractId: string;
+
   @IsDate()
   @Type(() => Date)
   @IsNotEmpty()
@@ -37,6 +41,10 @@ export class CreateOnboardingDto {
   @IsMongoId()
   @IsNotEmpty()
   employeeId: string;
+
+  @IsMongoId()
+  @IsNotEmpty()
+  contractId: string;
 
   @IsArray()
   @ValidateNested({ each: true })

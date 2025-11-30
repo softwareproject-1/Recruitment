@@ -47,6 +47,7 @@ export class OnboardingService {
 
     const onboarding = new this.onboardingModel({
       employeeId: new Types.ObjectId(dto.employeeId),
+      contractId: new Types.ObjectId(dto.contractId),
       tasks: standardTasks,
       completed: false,
     });
@@ -60,6 +61,7 @@ export class OnboardingService {
   async createOnboarding(dto: CreateOnboardingDto): Promise<Onboarding> {
     const onboarding = new this.onboardingModel({
       employeeId: new Types.ObjectId(dto.employeeId),
+      contractId: new Types.ObjectId(dto.contractId),
       tasks: dto.tasks,
       completed: false,
     });
@@ -140,6 +142,19 @@ export class OnboardingService {
     });
     if (!onboarding) {
       throw new NotFoundException('Onboarding record not found');
+    }
+    return onboarding;
+  }
+
+  /**
+   * Get onboarding by contract
+   */
+  async getOnboardingByContractId(contractId: string): Promise<Onboarding> {
+    const onboarding = await this.onboardingModel.findOne({
+      contractId: new Types.ObjectId(contractId),
+    });
+    if (!onboarding) {
+      throw new NotFoundException('Onboarding record not found for this contract');
     }
     return onboarding;
   }

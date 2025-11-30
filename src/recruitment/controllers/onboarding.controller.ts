@@ -95,6 +95,14 @@ export class OnboardingController {
   }
 
   /**
+   * Get onboarding by contract
+   */
+  @Get('contract/:contractId/onboarding')
+  async getOnboardingByContractId(@Param('contractId') contractId: string) {
+    return this.onboardingService.getOnboardingByContractId(contractId);
+  }
+
+  /**
    * Get onboarding by ID
    */
   @Get(':onboardingId')
