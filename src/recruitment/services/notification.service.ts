@@ -30,7 +30,14 @@ export type NotificationType =
   | 'OFFER_SIGNED'
   | 'CONTRACT_READY'
   | 'IT_PROVISIONING_REQUESTED'
-  | 'SYSTEM_ACCESS_GRANTED';
+  | 'SYSTEM_ACCESS_GRANTED'
+  // Offboarding notification types
+  | 'TERMINATION_INITIATED'
+  | 'RESIGNATION_SUBMITTED'
+  | 'RESIGNATION_STATUS_CHANGED'
+  | 'CLEARANCE_COMPLETE'
+  | 'FINAL_SETTLEMENT_STARTED'
+  | 'ACCESS_REVOKED';
 
 /**
  * Notification channel types

@@ -234,6 +234,23 @@ export class ScheduleAccessRevocationDto {
   terminationId?: string;
 }
 
+/**
+ * DTO for immediate access revocation (OFF-007)
+ */
+export class RevokeAccessImmediatelyDto {
+  @IsMongoId()
+  @IsNotEmpty()
+  employeeId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  reason: 'termination' | 'resignation' | 'no_show' | 'contract_cancelled';
+
+  @IsMongoId()
+  @IsOptional()
+  terminationId?: string;
+}
+
 // ============================================================
 // OFF-013: Final Settlement DTOs
 // ============================================================

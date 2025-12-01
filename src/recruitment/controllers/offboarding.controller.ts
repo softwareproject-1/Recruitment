@@ -24,6 +24,7 @@ import {
   UpdateAccessCardReturnDto,
   ScheduleAccessRevocationDto,
   TriggerFinalSettlementDto,
+  RevokeAccessImmediatelyDto,
 } from '../dto/offboarding.dto';
 
 /**
@@ -86,6 +87,15 @@ export class OffboardingController {
   @Get('termination/pending')
   async getPendingTerminations() {
     return this.offboardingService.getPendingTerminations();
+  }
+
+  /**
+   * Get employee performance data for termination review (OFF-001)
+   * Returns latest appraisal data to help HR make informed termination decisions
+   */
+  @Get('termination/employee/:employeeId/performance')
+  async getEmployeePerformanceData(@Param('employeeId') employeeId: string) {
+    return this.offboardingService.getEmployeePerformanceData(employeeId);
   }
 
   // ============================================================
@@ -223,6 +233,16 @@ export class OffboardingController {
   }
 
   /**
+   * Immediately revoke all access (OFF-007)
+   * For urgent terminations or security concerns
+   */
+  @Post('access/revoke-immediate')
+  @HttpCode(HttpStatus.OK)
+  async revokeAccessImmediately(@Body() dto: RevokeAccessImmediatelyDto) {
+    return this.offboardingService.revokeAccessImmediately(dto);
+  }
+
+  /**
    * Get scheduled revocations
    */
   @Get('access/scheduled-revocations')
@@ -248,6 +268,22 @@ export class OffboardingController {
   @Get('settlement/pending')
   async getTerminationsPendingSettlement() {
     return this.offboardingService.getTerminationsPendingSettlement();
+  }
+
+  /**
+   * Get leave balance for settlement calculation (OFF-013)
+   */
+  @Get('settlement/employee/:employeeId/leave-balance')
+  async getLeaveBalanceForSettlement(@Param('employeeId') employeeId: string) {
+    return this.offboardingService.getLeaveBalanceForSettlement(employeeId);
+  }
+
+  /**
+   * Get employee context for settlement (banking, tenure info)
+   */
+  @Get('settlement/employee/:employeeId/context')
+  async getEmployeeOffboardingContext(@Param('employeeId') employeeId: string) {
+    return this.offboardingService.getEmployeeOffboardingContext(employeeId);
   }
 
   /**

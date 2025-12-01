@@ -37,6 +37,8 @@ import { employeeSigningBonus, employeeSigningBonusSchema } from '../payroll-exe
 import { signingBonus, signingBonusSchema } from '../payroll-configuration/models/signingBonus.schema';
 import { EmployeeSystemRole, EmployeeSystemRoleSchema } from '../employee-profile/models/employee-system-role.schema';
 import { Candidate, CandidateSchema } from '../employee-profile/models/candidate.schema';
+import { AppraisalRecord, AppraisalRecordSchema } from '../performance/models/appraisal-record.schema';
+import { LeaveEntitlement, LeaveEntitlementSchema } from '../leaves/models/leave-entitlement.schema';
 
 // --- Subsystem Modules (Dependencies) ---
 import { EmployeeProfileModule } from '../employee-profile/employee-profile.module';
@@ -72,6 +74,8 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: signingBonus.name, schema: signingBonusSchema },
       { name: EmployeeSystemRole.name, schema: EmployeeSystemRoleSchema },
       { name: Candidate.name, schema: CandidateSchema },
+      { name: AppraisalRecord.name, schema: AppraisalRecordSchema },
+      { name: LeaveEntitlement.name, schema: LeaveEntitlementSchema },
     ]),
 
     // External Modules
