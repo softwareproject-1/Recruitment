@@ -1,9 +1,17 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+
+// --- Controllers ---
 import { RecruitmentController } from './controllers/recruitment.controller';
+import { OffboardingController } from './controllers/offboarding.controller';
 import { OnboardingController } from './controllers/onboarding.controller';
+
+// --- Services ---
 import { RecruitmentService } from './services/recruitment.service';
+import { OffboardingService } from './services/offboarding.service';
 import { OnboardingService } from './services/onboarding.service';
+import { NotificationService } from './services/notification.service';
+import { ITProvisioningService } from './services/it-provisioning.service';
 
 // --- Recruitment Models ---
 import { JobTemplate, JobTemplateSchema } from './models/job-template.schema';
@@ -20,14 +28,19 @@ import { TerminationRequest, TerminationRequestSchema } from './models/terminati
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
 import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
 
+// --- External Models ---
 import { EmployeeProfile, EmployeeProfileSchema } from '../employee-profile/models/employee-profile.schema';
-import {ShiftAssignment, ShiftAssignmentSchema} from '../time-management/models/shift-assignment.schema';
-import { Shift, ShiftSchema} from '../time-management/models/shift.schema';
+import { ShiftAssignment, ShiftAssignmentSchema } from '../time-management/models/shift-assignment.schema';
+import { Shift, ShiftSchema } from '../time-management/models/shift.schema';
 import { NotificationLog, NotificationLogSchema } from '../time-management/models/notification-log.schema';
+import { employeeSigningBonus, employeeSigningBonusSchema } from '../payroll-execution/models/EmployeeSigningBonus.schema';
+import { signingBonus, signingBonusSchema } from '../payroll-configuration/models/signingBonus.schema';
+import { EmployeeSystemRole, EmployeeSystemRoleSchema } from '../employee-profile/models/employee-system-role.schema';
+import { Candidate, CandidateSchema } from '../employee-profile/models/candidate.schema';
+import { AppraisalRecord, AppraisalRecordSchema } from '../performance/models/appraisal-record.schema';
+import { LeaveEntitlement, LeaveEntitlementSchema } from '../leaves/models/leave-entitlement.schema';
 
 // --- Subsystem Modules (Dependencies) ---
-// These are required because Recruitment interacts with Employee Profile, Org Structure,
-// Payroll, Leaves, Performance, and Time Management as per the requirements.
 import { EmployeeProfileModule } from '../employee-profile/employee-profile.module';
 import { OrganizationStructureModule } from '../organization-structure/organization-structure.module';
 import { LeavesModule } from '../leaves/leaves.module';
@@ -37,8 +50,8 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
 
 @Module({
   imports: [
-    // 1. Register Mongoose Schemas for this module
     MongooseModule.forFeature([
+      // Core Recruitment Schemas
       { name: JobTemplate.name, schema: JobTemplateSchema },
       { name: JobRequisition.name, schema: JobRequisitionSchema },
       { name: Application.name, schema: ApplicationSchema },
@@ -52,23 +65,43 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
       { name: Onboarding.name, schema: OnboardingSchema },
+      // External schemas
       { name: EmployeeProfile.name, schema: EmployeeProfileSchema },
       { name: ShiftAssignment.name, schema: ShiftAssignmentSchema },
       { name: Shift.name, schema: ShiftSchema },
-      { name: Interview.name, schema: InterviewSchema },
-      { name: NotificationLog.name, schema: NotificationLogSchema }
+      { name: NotificationLog.name, schema: NotificationLogSchema },
+      { name: employeeSigningBonus.name, schema: employeeSigningBonusSchema },
+      { name: signingBonus.name, schema: signingBonusSchema },
+      { name: EmployeeSystemRole.name, schema: EmployeeSystemRoleSchema },
+      { name: Candidate.name, schema: CandidateSchema },
+      { name: AppraisalRecord.name, schema: AppraisalRecordSchema },
+      { name: LeaveEntitlement.name, schema: LeaveEntitlementSchema },
     ]),
 
-    // 2. Import External Modules so their Services can be injected
-    EmployeeProfileModule,       // For Candidate & User creation/retrieval
-    OrganizationStructureModule, // For Job Titles, Departments, Positions
-    LeavesModule,                // For checking leave balances during offboarding
-    PerformanceModule,           // For checking performance scores during termination
-    TimeManagementModule,        // For checking interviewer availability
-    PayrollExecutionModule,      // For triggering payroll (signing bonus, final settlement)
+    // External Modules
+    EmployeeProfileModule,
+    OrganizationStructureModule,
+    LeavesModule,
+    PerformanceModule,
+    TimeManagementModule,
+    PayrollExecutionModule,
   ],
-  controllers: [RecruitmentController, OnboardingController,],
-  providers: [RecruitmentService, OnboardingService],
-  exports: [RecruitmentService, OnboardingService],
+  controllers: [
+    RecruitmentController,
+    OffboardingController,
+    OnboardingController,
+  ],
+  providers: [
+    RecruitmentService,
+    OffboardingService,
+    OnboardingService,
+    NotificationService,
+    ITProvisioningService,
+  ],
+  exports: [
+    RecruitmentService,
+    OffboardingService,
+    OnboardingService,
+  ],
 })
 export class RecruitmentModule {}
