@@ -24,6 +24,12 @@ import {
   UpdateInterviewDto,
   SubmitFeedbackDto,
   CreateReferralDto,
+  SubmitConsentDto,
+  CreateOfferDto,
+  UpdateOfferDto,
+  ApproveOfferDto,
+  RespondToOfferDto,
+  SignOfferDto,
 } from '../dto';
 
 @Controller('recruitment')
@@ -263,6 +269,140 @@ export class RecruitmentController {
   @Get('candidates/:candidateId/referral')
   async getReferralByCandidate(@Param('candidateId') candidateId: string) {
     return this.recruitmentService.getReferralByCandidate(candidateId);
+  }
+
+  // ==================== REC-028: Consent Management ====================
+
+  @Post('applications/:id/consent')
+  async submitConsent(
+    @Param('id') id: string,
+    @Body() dto: Omit<SubmitConsentDto, 'applicationId'>,
+  ) {
+    const fullDto: SubmitConsentDto = { ...dto, applicationId: id };
+    return this.recruitmentService.submitConsent(fullDto);
+  }
+
+  @Get('applications/:id/consent')
+  async getConsentByApplication(@Param('id') id: string) {
+    const consent = await this.recruitmentService.getConsentByApplication(id);
+    if (!consent) {
+      return { message: 'No consent found for this application', consent: null };
+    }
+    return { consent: consent.notes ? JSON.parse(consent.notes) : null };
+  }
+
+  @Get('applications/:id/consent/verify')
+  async verifyConsent(@Param('id') id: string) {
+    return this.recruitmentService.verifyConsent(id);
+  }
+
+  @Get('candidates/:candidateId/consents')
+  async getConsentsByCandidate(@Param('candidateId') candidateId: string) {
+    const consents = await this.recruitmentService.getConsentByCandidate(candidateId);
+    return {
+      count: consents.length,
+      consents: consents.map((c) => ({
+        applicationId: c.applicationId,
+        data: c.notes ? JSON.parse(c.notes) : null,
+        createdAt: (c as any).createdAt,
+      })),
+    };
+  }
+
+  // ==================== REC-014: Offer Management & Approval ====================
+
+  @Post('offers')
+  async createOffer(@Body() dto: CreateOfferDto) {
+    return this.recruitmentService.createOffer(dto);
+  }
+
+  @Get('offers')
+  async getAllOffers() {
+    return this.recruitmentService.getAllOffers();
+  }
+
+  @Get('offers/:id')
+  async getOfferById(@Param('id') id: string) {
+    return this.recruitmentService.getOfferById(id);
+  }
+
+  @Get('applications/:applicationId/offer')
+  async getOfferByApplication(@Param('applicationId') applicationId: string) {
+    const offer = await this.recruitmentService.getOfferByApplication(applicationId);
+    if (!offer) {
+      return { message: 'No offer found for this application', offer: null };
+    }
+    return offer;
+  }
+
+  @Patch('offers/:id')
+  async updateOffer(
+    @Param('id') id: string,
+    @Body() dto: UpdateOfferDto,
+  ) {
+    return this.recruitmentService.updateOffer(id, dto);
+  }
+
+  @Post('offers/:id/approve')
+  async approveOffer(
+    @Param('id') id: string,
+    @Body() dto: ApproveOfferDto,
+  ) {
+    return this.recruitmentService.approveOfferStep(id, dto);
+  }
+
+  @Get('offers/:id/approval-status')
+  async getOfferApprovalStatus(@Param('id') id: string) {
+    return this.recruitmentService.getOfferApprovalStatus(id);
+  }
+
+  // ==================== REC-018: E-signed Offer Letters ====================
+
+  @Post('offers/:id/respond')
+  async respondToOffer(
+    @Param('id') id: string,
+    @Body() dto: RespondToOfferDto,
+  ) {
+    return this.recruitmentService.respondToOffer(id, dto);
+  }
+
+  @Post('offers/:id/sign')
+  async signOffer(
+    @Param('id') id: string,
+    @Body() dto: SignOfferDto,
+  ) {
+    return this.recruitmentService.signOffer(id, dto);
+  }
+
+  @Get('offers/:id/signature-status')
+  async getOfferSignatureStatus(@Param('id') id: string) {
+    return this.recruitmentService.getOfferSignatureStatus(id);
+  }
+
+  // ==================== REC-029: Contracts & Onboarding ====================
+
+  @Post('contracts')
+  async createContract(@Body() body: { offerId: string }) {
+    return this.recruitmentService.createContract(body.offerId);
+  }
+
+  @Get('contracts')
+  async getAllContracts() {
+    return this.recruitmentService.getAllContracts();
+  }
+
+  @Get('contracts/:id')
+  async getContractById(@Param('id') id: string) {
+    return this.recruitmentService.getContractById(id);
+  }
+
+  @Get('offers/:offerId/contract')
+  async getContractByOffer(@Param('offerId') offerId: string) {
+    const contract = await this.recruitmentService.getContractByOffer(offerId);
+    if (!contract) {
+      return { message: 'No contract found for this offer', contract: null };
+    }
+    return contract;
   }
 
   // ==================== REC-009: Analytics ====================
