@@ -4,10 +4,14 @@ import { MongooseModule } from '@nestjs/mongoose';
 // --- Controllers ---
 import { RecruitmentController } from './controllers/recruitment.controller';
 import { OffboardingController } from './controllers/offboarding.controller';
+import { OnboardingController } from './controllers/onboarding.controller';
 
 // --- Services ---
 import { RecruitmentService } from './services/recruitment.service';
 import { OffboardingService } from './services/offboarding.service';
+import { OnboardingService } from './services/onboarding.service';
+import { NotificationService } from './services/notification.service';
+import { ITProvisioningService } from './services/it-provisioning.service';
 
 // --- Recruitment Models ---
 import { JobTemplate, JobTemplateSchema } from './models/job-template.schema';
@@ -24,8 +28,15 @@ import { TerminationRequest, TerminationRequestSchema } from './models/terminati
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
 import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
 
-// --- External Models (for notifications) ---
+// --- External Models ---
+import { EmployeeProfile, EmployeeProfileSchema } from '../employee-profile/models/employee-profile.schema';
+import { ShiftAssignment, ShiftAssignmentSchema } from '../time-management/models/shift-assignment.schema';
+import { Shift, ShiftSchema } from '../time-management/models/shift.schema';
 import { NotificationLog, NotificationLogSchema } from '../time-management/models/notification-log.schema';
+import { employeeSigningBonus, employeeSigningBonusSchema } from '../payroll-execution/models/EmployeeSigningBonus.schema';
+import { signingBonus, signingBonusSchema } from '../payroll-configuration/models/signingBonus.schema';
+import { EmployeeSystemRole, EmployeeSystemRoleSchema } from '../employee-profile/models/employee-system-role.schema';
+import { Candidate, CandidateSchema } from '../employee-profile/models/candidate.schema';
 
 // --- Subsystem Modules (Dependencies) ---
 import { EmployeeProfileModule } from '../employee-profile/employee-profile.module';
@@ -52,8 +63,15 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
       { name: Onboarding.name, schema: OnboardingSchema },
-      // External schema for notifications
+      // External schemas
+      { name: EmployeeProfile.name, schema: EmployeeProfileSchema },
+      { name: ShiftAssignment.name, schema: ShiftAssignmentSchema },
+      { name: Shift.name, schema: ShiftSchema },
       { name: NotificationLog.name, schema: NotificationLogSchema },
+      { name: employeeSigningBonus.name, schema: employeeSigningBonusSchema },
+      { name: signingBonus.name, schema: signingBonusSchema },
+      { name: EmployeeSystemRole.name, schema: EmployeeSystemRoleSchema },
+      { name: Candidate.name, schema: CandidateSchema },
     ]),
 
     // External Modules
@@ -67,14 +85,19 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
   controllers: [
     RecruitmentController,
     OffboardingController,
+    OnboardingController,
   ],
   providers: [
     RecruitmentService,
     OffboardingService,
+    OnboardingService,
+    NotificationService,
+    ITProvisioningService,
   ],
   exports: [
     RecruitmentService,
     OffboardingService,
+    OnboardingService,
   ],
 })
 export class RecruitmentModule {}

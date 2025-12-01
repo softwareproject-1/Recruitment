@@ -15,6 +15,9 @@ import { PayrollConfigurationModule } from './payroll-configuration/payroll-conf
 import { PayrollExecutionModule } from './payroll-execution/payroll-execution.module';
 import { PayrollTrackingModule } from './payroll-tracking/payroll-tracking.module';
 
+// Authentication Module
+import { AuthModule } from './auth/auth.module';
+
 @Module({
   imports: [
     // 1. Configuration Module: Loads .env variables
@@ -42,6 +45,9 @@ import { PayrollTrackingModule } from './payroll-tracking/payroll-tracking.modul
     PayrollConfigurationModule,
     PayrollExecutionModule,
     PayrollTrackingModule,
+    
+    // 4. Authentication Module (JWT-based auth with guards)
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],
