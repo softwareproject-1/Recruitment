@@ -44,9 +44,9 @@ export class InitiateTerminationReviewDto {
   @IsOptional()
   comments?: string;
 
-//   @IsMongoId()
-//   @IsOptional()
-//   performanceRecordId?: string; // Link to performance data for OFF-001
+  @IsMongoId()
+  @IsOptional()
+  notifyUserId?: string; // User to notify about termination initiation
 }
 
 /**
@@ -95,6 +95,10 @@ export class CreateResignationRequestDto {
   @IsString()
   @IsOptional()
   comments?: string;
+
+  @IsMongoId()
+  @IsOptional()
+  hrManagerId?: string; // HR Manager to notify about resignation
 }
 
 /**
@@ -131,6 +135,10 @@ export class CreateOffboardingChecklistDto {
   @IsString({ each: true })
   @IsOptional()
   departments?: string[];
+
+  @IsMongoId()
+  @IsOptional()
+  hrManagerId?: string; // Track who created the checklist
 }
 
 /**
@@ -258,6 +266,19 @@ export class CalculateFinalSettlementDto {
   @Type(() => Date)
   @IsOptional()
   benefitsTerminationDate?: Date;
+
+  @IsString()
+  @IsOptional()
+  notes?: string;
+}
+
+/**
+ * DTO for triggering final settlement
+ */
+export class TriggerFinalSettlementDto {
+  @IsMongoId()
+  @IsNotEmpty()
+  triggeredBy: string;
 
   @IsString()
   @IsOptional()

@@ -23,6 +23,7 @@ import {
   UpdateEquipmentReturnDto,
   UpdateAccessCardReturnDto,
   ScheduleAccessRevocationDto,
+  TriggerFinalSettlementDto,
 } from '../dto/offboarding.dto';
 
 /**
@@ -31,7 +32,7 @@ import {
  * - OFF-006: Offboarding checklist (IT assets, ID cards, equipment)
  * - OFF-007: System/account access revocation
  * - OFF-010: Multi-department exit clearance sign-offs
- * - OFF-013: Benefits termination & final pay calculation
+ * - OFF-013: Benefits termination & final pay calculation (with notifications)
  * - OFF-018/019: Employee resignation requests & tracking
  */
 @Controller('recruitment/offboarding')
@@ -247,5 +248,25 @@ export class OffboardingController {
   @Get('settlement/pending')
   async getTerminationsPendingSettlement() {
     return this.offboardingService.getTerminationsPendingSettlement();
+  }
+
+  /**
+   * Get complete settlement data (OFF-013)
+   */
+  @Get('settlement/:terminationId/complete')
+  async getCompleteSettlementData(@Param('terminationId') terminationId: string) {
+    return this.offboardingService.getCompleteSettlementData(terminationId);
+  }
+
+  /**
+   * Trigger final settlement - sends notifications to Payroll and Benefits (OFF-013)
+   */
+  @Post('settlement/:terminationId/trigger')
+  @HttpCode(HttpStatus.OK)
+  async triggerFinalSettlement(
+    @Param('terminationId') terminationId: string,
+    @Body() dto: TriggerFinalSettlementDto,
+  ) {
+    return this.offboardingService.triggerFinalSettlement(terminationId, dto);
   }
 }

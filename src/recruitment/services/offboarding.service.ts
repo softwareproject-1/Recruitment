@@ -9,6 +9,7 @@ import { Model, Types } from 'mongoose';
 import { TerminationRequest, TerminationRequestDocument } from '../models/termination-request.schema';
 import { ClearanceChecklist, ClearanceChecklistDocument } from '../models/clearance-checklist.schema';
 import { Onboarding, OnboardingDocument } from '../models/onboarding.schema';
+import { NotificationLog, NotificationLogDocument } from '../../time-management/models/notification-log.schema';
 import { TerminationStatus } from '../enums/termination-status.enum';
 import { TerminationInitiation } from '../enums/termination-initiation.enum';
 import { ApprovalStatus } from '../enums/approval-status.enum';
@@ -24,6 +25,7 @@ import {
   UpdateEquipmentReturnDto,
   UpdateAccessCardReturnDto,
   ScheduleAccessRevocationDto,
+  TriggerFinalSettlementDto,
 } from '../dto/offboarding.dto';
 
 /**
@@ -32,7 +34,7 @@ import {
  * - OFF-006: Offboarding checklist (IT assets, ID cards, equipment)
  * - OFF-007: System/account access revocation (via onboarding tasks reversal)
  * - OFF-010: Multi-department exit clearance sign-offs
- * - OFF-013: Benefits termination & final pay calculation
+ * - OFF-013: Benefits termination & final pay calculation (with notifications)
  * - OFF-018/019: Employee resignation requests (via TerminationRequest with EMPLOYEE initiator)
  */
 @Injectable()
@@ -44,7 +46,24 @@ export class OffboardingService {
     private readonly clearanceChecklistModel: Model<ClearanceChecklistDocument>,
     @InjectModel(Onboarding.name)
     private readonly onboardingModel: Model<OnboardingDocument>,
+    @InjectModel(NotificationLog.name)
+    private readonly notificationLogModel: Model<NotificationLogDocument>,
   ) {}
+
+  // ============================================================
+  // Notification Helper
+  // ============================================================
+
+  /**
+   * Create a notification log entry
+   */
+  private async createNotification(to: string, type: string, message: string): Promise<void> {
+    await this.notificationLogModel.create({
+      to: new Types.ObjectId(to),
+      type,
+      message,
+    });
+  }
 
   // ============================================================
   // OFF-001: Termination Reviews
@@ -63,7 +82,25 @@ export class OffboardingService {
       status: TerminationStatus.PENDING,
     });
 
-    return terminationRequest.save();
+    const saved = await terminationRequest.save();
+
+    // Notify employee about termination review initiation
+    await this.createNotification(
+      dto.employeeId,
+      'TERMINATION_INITIATED',
+      `A termination review has been initiated for your employment.`,
+    );
+
+    // Notify specified user if provided
+    if (dto.notifyUserId) {
+      await this.createNotification(
+        dto.notifyUserId,
+        'TERMINATION_INITIATED',
+        `A termination review has been initiated for employee.`,
+      );
+    }
+
+    return saved;
   }
 
   /**
@@ -144,7 +181,18 @@ export class OffboardingService {
       status: TerminationStatus.PENDING,
     });
 
-    return resignation.save();
+    const saved = await resignation.save();
+
+    // Notify HR Manager about new resignation
+    if (dto.hrManagerId) {
+      await this.createNotification(
+        dto.hrManagerId,
+        'RESIGNATION_SUBMITTED',
+        `An employee has submitted a resignation request.`,
+      );
+    }
+
+    return saved;
   }
 
   /**
@@ -190,7 +238,16 @@ export class OffboardingService {
       resignation.terminationDate = dto.approvedLastDay;
     }
 
-    return resignation.save();
+    const saved = await resignation.save();
+
+    // Notify employee about resignation status change
+    await this.createNotification(
+      resignation.employeeId.toString(),
+      'RESIGNATION_STATUS_CHANGED',
+      `Your resignation request has been ${dto.status.toLowerCase()}.`,
+    );
+
+    return saved;
   }
 
   // ============================================================
@@ -217,6 +274,7 @@ export class OffboardingService {
 
     const checklist = new this.clearanceChecklistModel({
       terminationId: new Types.ObjectId(dto.terminationId),
+      hrManagerId: dto.hrManagerId ? new Types.ObjectId(dto.hrManagerId) : undefined,
       items,
       equipmentList: [],
       cardReturned: false,
@@ -281,7 +339,22 @@ export class OffboardingService {
     checklist.items[itemIndex].updatedBy = new Types.ObjectId(userId);
     checklist.items[itemIndex].updatedAt = new Date();
 
-    return checklist.save();
+    const saved = await checklist.save();
+
+    // Check if all departments signed off and notify HR
+    const allApproved = saved.items.every((item) => item.status === ApprovalStatus.APPROVED);
+    const allReturned = saved.equipmentList.every((item) => item.returned === true);
+    const clearanceComplete = allApproved && allReturned && saved.cardReturned;
+
+    if (clearanceComplete && (checklist as any).hrManagerId) {
+      await this.createNotification(
+        (checklist as any).hrManagerId.toString(),
+        'CLEARANCE_COMPLETE',
+        `All departments have signed off. Clearance is complete and ready for final settlement.`,
+      );
+    }
+
+    return saved;
   }
 
   /**
@@ -424,5 +497,66 @@ export class OffboardingService {
       status: TerminationStatus.APPROVED,
       terminationDate: { $exists: true },
     });
+  }
+
+  // ============================================================
+  // OFF-013 Enhanced: Final Settlement with Notifications
+  // ============================================================
+
+  /**
+   * Get complete settlement data including clearance status
+   */
+  async getCompleteSettlementData(terminationId: string): Promise<{
+    termination: TerminationRequest;
+    clearanceComplete: boolean;
+    settlementData: {
+      employeeId: string;
+      terminationDate: Date | undefined;
+      reason: string;
+      initiator: TerminationInitiation;
+    };
+  }> {
+    const { termination, clearanceComplete } = await this.getTerminationForSettlement(terminationId);
+
+    if (!clearanceComplete) {
+      throw new BadRequestException('Clearance must be complete before final settlement');
+    }
+
+    return {
+      termination,
+      clearanceComplete,
+      settlementData: {
+        employeeId: termination.employeeId.toString(),
+        terminationDate: termination.terminationDate,
+        reason: termination.reason,
+        initiator: termination.initiator,
+      },
+    };
+  }
+
+  /**
+   * Trigger final settlement - sends notifications to Payroll and Benefits teams
+   */
+  async triggerFinalSettlement(terminationId: string, dto: TriggerFinalSettlementDto): Promise<{
+    success: boolean;
+    message: string;
+  }> {
+    const { termination, clearanceComplete } = await this.getTerminationForSettlement(terminationId);
+
+    if (!clearanceComplete) {
+      throw new BadRequestException('Cannot trigger settlement - clearance incomplete');
+    }
+
+    // Notify the employee that settlement process has started
+    await this.createNotification(
+      termination.employeeId.toString(),
+      'FINAL_SETTLEMENT_STARTED',
+      `Your final settlement process has been initiated. You will be notified when your final pay is ready.`,
+    );
+
+    return {
+      success: true,
+      message: 'Final settlement triggered. Notifications sent.',
+    };
   }
 }

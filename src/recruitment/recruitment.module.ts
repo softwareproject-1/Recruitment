@@ -24,6 +24,9 @@ import { TerminationRequest, TerminationRequestSchema } from './models/terminati
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
 import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
 
+// --- External Models (for notifications) ---
+import { NotificationLog, NotificationLogSchema } from '../time-management/models/notification-log.schema';
+
 // --- Subsystem Modules (Dependencies) ---
 import { EmployeeProfileModule } from '../employee-profile/employee-profile.module';
 import { OrganizationStructureModule } from '../organization-structure/organization-structure.module';
@@ -49,6 +52,8 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
       { name: Onboarding.name, schema: OnboardingSchema },
+      // External schema for notifications
+      { name: NotificationLog.name, schema: NotificationLogSchema },
     ]),
 
     // External Modules
