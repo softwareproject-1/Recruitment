@@ -2,12 +2,12 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 // --- Controllers ---
-import { RecruitmentController } from './controllers/recruitment.controller';
+import { RecruitmentController, InterviewStatusController } from './controllers/recruitment.controller';
 import { OffboardingController } from './controllers/offboarding.controller';
 import { OnboardingController } from './controllers/onboarding.controller';
 
 // --- Services ---
-import { RecruitmentService } from './services/recruitment.service';
+import { RecruitmentService, InterviewStatusService } from './services/recruitment.service';
 import { OffboardingService } from './services/offboarding.service';
 import { OnboardingService } from './services/onboarding.service';
 import { NotificationService } from './services/notification.service';
@@ -88,11 +88,13 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
   ],
   controllers: [
     RecruitmentController,
+    InterviewStatusController,
     OffboardingController,
     OnboardingController,
   ],
   providers: [
     RecruitmentService,
+    InterviewStatusService,
     OffboardingService,
     OnboardingService,
     NotificationService,
@@ -100,6 +102,7 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
   ],
   exports: [
     RecruitmentService,
+    InterviewStatusService,
     OffboardingService,
     OnboardingService,
   ],
