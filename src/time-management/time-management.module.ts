@@ -14,7 +14,6 @@ import { ShiftAssignmentSchema, ShiftAssignment } from './models/shift-assignmen
 import { LatenessRule, latenessRuleSchema } from './models/lateness-rule.schema';
 import { HolidaySchema, Holiday } from './models/holiday.schema';
 
-
 @Module({
   imports: [MongooseModule.forFeature([
     { name: NotificationLog.name, schema: NotificationLogSchema },
@@ -30,6 +29,7 @@ import { HolidaySchema, Holiday } from './models/holiday.schema';
     { name: Holiday.name, schema: HolidaySchema },
   ])],
   controllers: [TimeManagementController],
-  providers: [TimeManagementService]
+  providers: [TimeManagementService],
+  exports: [TimeManagementService],
 })
 export class TimeManagementModule {}

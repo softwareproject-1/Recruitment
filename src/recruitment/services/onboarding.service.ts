@@ -114,6 +114,93 @@ export class OnboardingService {
   ) {}
 
   // ============================================================================
+  // ONBOARDING CREATION (Called from RecruitmentService when contract is created)
+  // ============================================================================
+
+  /**
+   * Create an onboarding checklist for a new hire
+   * Called when a contract is created from an offer
+   * 
+   * @param candidateId - The candidate ID (will become employee)
+   * @param contractId - The contract ID
+   * @returns Created onboarding record
+   */
+  async createOnboardingChecklist(
+    candidateId: string,
+    contractId: string,
+  ): Promise<OnboardingDocument> {
+    // Check if onboarding already exists for this contract
+    const existing = await this.onboardingModel.findOne({
+      contractId: new Types.ObjectId(contractId),
+    }).exec();
+
+    if (existing) {
+      return existing;
+    }
+
+    // Get contract details for start date
+    const contract = await this.contractModel.findById(contractId).exec();
+    if (!contract) {
+      throw new NotFoundException(`Contract ${contractId} not found`);
+    }
+
+    // Create default onboarding tasks
+    const defaultTasks = [
+      {
+        name: 'Complete tax forms',
+        department: 'HR',
+        status: OnboardingTaskStatus.PENDING,
+        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+      },
+      {
+        name: 'Set up payroll',
+        department: 'HR',
+        status: OnboardingTaskStatus.PENDING,
+        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+      {
+        name: 'Create email account',
+        department: 'IT',
+        status: OnboardingTaskStatus.PENDING,
+        deadline: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000), // 3 days
+      },
+      {
+        name: 'Provision system access',
+        department: 'IT',
+        status: OnboardingTaskStatus.PENDING,
+        deadline: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+      },
+      {
+        name: 'Assign workstation',
+        department: 'Admin',
+        status: OnboardingTaskStatus.PENDING,
+        deadline: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000), // 5 days
+      },
+      {
+        name: 'Create ID badge',
+        department: 'Admin',
+        status: OnboardingTaskStatus.PENDING,
+        deadline: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+      },
+    ];
+
+    const onboarding = new this.onboardingModel({
+      employeeId: new Types.ObjectId(candidateId),
+      contractId: new Types.ObjectId(contractId),
+      tasks: defaultTasks,
+      completed: false,
+    });
+
+    const savedOnboarding = await onboarding.save();
+
+    console.log(`[ONBOARDING] Created onboarding checklist for candidate ${candidateId}`);
+    console.log(`  - Contract: ${contractId}`);
+    console.log(`  - Tasks: ${defaultTasks.length}`);
+
+    return savedOnboarding;
+  }
+
+  // ============================================================================
   // ONB-001: CHECKLIST TEMPLATE MANAGEMENT
   // As an HR Manager, I want to create onboarding task checklists, so that
   // new hires complete all required steps.
