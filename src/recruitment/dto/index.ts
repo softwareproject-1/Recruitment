@@ -17,3 +17,13 @@ export * from './submit-feedback.dto';
 
 // Referral DTOs
 export * from './create-referral.dto';
+
+// Consent DTOs
+export * from './submit-consent.dto';
+
+// Offer DTOs
+export * from './create-offer.dto';
+export * from './update-offer.dto';
+export * from './approve-offer.dto';
+export * from './respond-to-offer.dto';
+export * from './sign-offer.dto';

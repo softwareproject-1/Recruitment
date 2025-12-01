@@ -10,11 +10,16 @@ import { ApplicationStatusHistory, ApplicationStatusHistoryDocument } from '../m
 import { Interview, InterviewDocument } from '../models/interview.schema';
 import { AssessmentResult, AssessmentResultDocument } from '../models/assessment-result.schema';
 import { Referral, ReferralDocument } from '../models/referral.schema';
+import { Offer, OfferDocument } from '../models/offer.schema';
+import { Contract, ContractDocument } from '../models/contract.schema';
 
 // Enums
 import { ApplicationStage } from '../enums/application-stage.enum';
 import { ApplicationStatus } from '../enums/application-status.enum';
 import { InterviewStatus } from '../enums/interview-status.enum';
+import { ApprovalStatus } from '../enums/approval-status.enum';
+import { OfferFinalStatus } from '../enums/offer-final-status.enum';
+import { OfferResponseStatus } from '../enums/offer-response-status.enum';
 
 // DTOs
 import {
@@ -28,11 +33,20 @@ import {
   UpdateInterviewDto,
   SubmitFeedbackDto,
   CreateReferralDto,
+  SubmitConsentDto,
+  CreateOfferDto,
+  UpdateOfferDto,
+  ApproveOfferDto,
+  RespondToOfferDto,
+  SignOfferDto,
 } from '../dto';
 
 // Cross-team services (to be implemented by respective teams)
 import { OrganizationStructureService } from '../../organization-structure/organization-structure.service';
 import { TimeManagementService } from '../../time-management/time-management.service';
+
+// Internal services
+import { OnboardingService } from './onboarding.service';
 
 @Injectable()
 export class RecruitmentService {
@@ -63,8 +77,11 @@ export class RecruitmentService {
     @InjectModel(Interview.name) private interviewModel: Model<InterviewDocument>,
     @InjectModel(AssessmentResult.name) private assessmentResultModel: Model<AssessmentResultDocument>,
     @InjectModel(Referral.name) private referralModel: Model<ReferralDocument>,
+    @InjectModel(Offer.name) private offerModel: Model<OfferDocument>,
+    @InjectModel(Contract.name) private contractModel: Model<ContractDocument>,
     private readonly organizationStructureService: OrganizationStructureService,
     private readonly timeManagementService: TimeManagementService,
+    private readonly onboardingService: OnboardingService,
   ) {}
 
   // ==================== REC-003: Job Description Templates ====================
@@ -677,6 +694,506 @@ export class RecruitmentService {
     return progressList;
   }
 
+  // ==================== REC-028: Compliance & Consent Management ====================
+
+  async submitConsent(dto: SubmitConsentDto): Promise<ApplicationStatusHistoryDocument> {
+    const application = await this.applicationModel.findById(dto.applicationId).exec();
+    if (!application) {
+      throw new NotFoundException(`Application with ID ${dto.applicationId} not found`);
+    }
+
+    // Check if consent already exists
+    const existingConsent = await this.getConsentByApplication(dto.applicationId);
+    if (existingConsent) {
+      throw new BadRequestException('Consent has already been submitted for this application');
+    }
+
+    // Create consent data as JSON
+    const consentData = {
+      type: 'CONSENT',
+      dataProcessingConsent: dto.dataProcessingConsent,
+      backgroundCheckConsent: dto.backgroundCheckConsent,
+      timestamp: new Date().toISOString(),
+      ipAddress: dto.ipAddress,
+      userAgent: dto.userAgent,
+      consentText: dto.consentText,
+    };
+
+    // Store consent in ApplicationStatusHistory with notes field
+    const consentRecord = new this.applicationHistoryModel({
+      applicationId: application._id,
+      oldStage: application.currentStage,
+      newStage: application.currentStage,
+      oldStatus: application.status,
+      newStatus: application.status,
+      changedBy: application.candidateId, // Candidate submits their own consent
+      notes: JSON.stringify(consentData),
+    });
+
+    return consentRecord.save();
+  }
+
+  async getConsentByApplication(applicationId: string): Promise<ApplicationStatusHistoryDocument | null> {
+    const consentRecords = await this.applicationHistoryModel
+      .find({
+        applicationId: new Types.ObjectId(applicationId),
+        notes: { $regex: '"type":"CONSENT"' },
+      })
+      .sort({ createdAt: -1 })
+      .exec();
+
+    return consentRecords.length > 0 ? consentRecords[0] : null;
+  }
+
+  async getConsentByCandidate(candidateId: string): Promise<ApplicationStatusHistoryDocument[]> {
+    // First, get all applications for this candidate
+    const applications = await this.applicationModel
+      .find({ candidateId: new Types.ObjectId(candidateId) })
+      .exec();
+
+    const applicationIds = applications.map((app) => app._id);
+
+    // Then, get all consent records for these applications
+    const consentRecords = await this.applicationHistoryModel
+      .find({
+        applicationId: { $in: applicationIds },
+        notes: { $regex: '"type":"CONSENT"' },
+      })
+      .sort({ createdAt: -1 })
+      .exec();
+
+    return consentRecords;
+  }
+
+  async verifyConsent(applicationId: string): Promise<{ hasConsent: boolean; consent: any | null }> {
+    const consentRecord = await this.getConsentByApplication(applicationId);
+
+    if (!consentRecord || !consentRecord.notes) {
+      return { hasConsent: false, consent: null };
+    }
+
+    try {
+      const consentData = JSON.parse(consentRecord.notes);
+      const hasValidConsent =
+        consentData.type === 'CONSENT' &&
+        consentData.dataProcessingConsent === true &&
+        consentData.backgroundCheckConsent === true;
+
+      return {
+        hasConsent: hasValidConsent,
+        consent: hasValidConsent ? consentData : null,
+      };
+    } catch (error) {
+      return { hasConsent: false, consent: null };
+    }
+  }
+
+  // ==================== REC-014: Offer Management & Approval Workflow ====================
+
+  async createOffer(dto: CreateOfferDto): Promise<OfferDocument> {
+    const application = await this.applicationModel.findById(dto.applicationId).exec();
+    if (!application) {
+      throw new NotFoundException(`Application with ID ${dto.applicationId} not found`);
+    }
+
+    // Verify consent has been submitted
+    const consentVerification = await this.verifyConsent(dto.applicationId);
+    if (!consentVerification.hasConsent) {
+      throw new BadRequestException('Candidate consent is required before creating an offer');
+    }
+
+    // Check if offer already exists for this application
+    const existingOffer = await this.offerModel.findOne({ applicationId: application._id }).exec();
+    if (existingOffer) {
+      throw new BadRequestException('An offer has already been created for this application');
+    }
+
+    // Create offer with approval workflow
+    const offer = new this.offerModel({
+      applicationId: application._id,
+      candidateId: application.candidateId,
+      grossSalary: dto.grossSalary,
+      signingBonus: dto.signingBonus,
+      benefits: dto.benefits,
+      deadline: dto.offerExpiry,
+      approvers: dto.approvers.map((approver) => ({
+        employeeId: new Types.ObjectId(approver.employeeId),
+        role: approver.role,
+        status: ApprovalStatus.PENDING,
+      })),
+      finalStatus: OfferFinalStatus.PENDING,
+      applicantResponse: OfferResponseStatus.PENDING,
+    });
+
+    const savedOffer = await offer.save();
+
+    // Update application stage to OFFER
+    application.currentStage = ApplicationStage.OFFER;
+    application.status = ApplicationStatus.OFFER;
+    await application.save();
+
+    // Log status change
+    const historyRecord = new this.applicationHistoryModel({
+      applicationId: application._id,
+      oldStage: ApplicationStage.HR_INTERVIEW,
+      newStage: ApplicationStage.OFFER,
+      oldStatus: ApplicationStatus.IN_PROCESS,
+      newStatus: ApplicationStatus.OFFER,
+      changedBy: offer.hrEmployeeId || application.candidateId,
+    });
+    await historyRecord.save();
+
+    // Notify all approvers
+    for (const approver of dto.approvers) {
+      await this._notifyApprover(approver.employeeId, 'OFFER_APPROVAL_REQUEST', `New offer requires your approval`);
+    }
+
+    return savedOffer;
+  }
+
+  async getOfferById(id: string): Promise<OfferDocument> {
+    const offer = await this.offerModel
+      .findById(id)
+      .populate('applicationId')
+      .populate('candidateId')
+      .populate('approvers.employeeId')
+      .exec();
+    if (!offer) {
+      throw new NotFoundException(`Offer with ID ${id} not found`);
+    }
+    return offer;
+  }
+
+  async getOfferByApplication(applicationId: string): Promise<OfferDocument | null> {
+    return this.offerModel
+      .findOne({ applicationId: new Types.ObjectId(applicationId) })
+      .populate('candidateId')
+      .populate('approvers.employeeId')
+      .exec();
+  }
+
+  async getAllOffers(): Promise<OfferDocument[]> {
+    return this.offerModel
+      .find()
+      .populate('applicationId')
+      .populate('candidateId')
+      .populate('approvers.employeeId')
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  async updateOffer(id: string, dto: UpdateOfferDto): Promise<OfferDocument> {
+    const offer = await this.offerModel.findById(id).exec();
+    if (!offer) {
+      throw new NotFoundException(`Offer with ID ${id} not found`);
+    }
+
+    if (offer.finalStatus !== OfferFinalStatus.PENDING) {
+      throw new BadRequestException('Cannot update an offer that has been approved or rejected');
+    }
+
+    Object.assign(offer, dto);
+    return offer.save();
+  }
+
+  async approveOfferStep(offerId: string, dto: ApproveOfferDto): Promise<OfferDocument> {
+    const offer = await this.offerModel.findById(offerId).exec();
+    if (!offer) {
+      throw new NotFoundException(`Offer with ID ${offerId} not found`);
+    }
+
+    // Find the approver in the list
+    const approverIndex = offer.approvers.findIndex(
+      (a) => a.employeeId.toString() === dto.employeeId && a.status === ApprovalStatus.PENDING
+    );
+
+    if (approverIndex === -1) {
+      throw new BadRequestException('Approver not found or has already submitted their decision');
+    }
+
+    // Update approver status
+    offer.approvers[approverIndex].status = dto.status;
+    offer.approvers[approverIndex].actionDate = new Date();
+    offer.approvers[approverIndex].comment = dto.comment;
+
+    // Check if any approver rejected
+    const hasRejection = offer.approvers.some((a) => a.status === ApprovalStatus.REJECTED);
+    if (hasRejection) {
+      offer.finalStatus = OfferFinalStatus.REJECTED;
+      await offer.save();
+
+      // Notify candidate
+      await this._notifyCandidate(
+        offer.candidateId.toString(),
+        'OFFER_REJECTED',
+        'Unfortunately, your offer was not approved'
+      );
+
+      return offer;
+    }
+
+    // Check if all approvers have approved
+    const allApproved = offer.approvers.every((a) => a.status === ApprovalStatus.APPROVED);
+    if (allApproved) {
+      offer.finalStatus = OfferFinalStatus.APPROVED;
+      await offer.save();
+
+      // Notify candidate
+      await this._notifyCandidate(
+        offer.candidateId.toString(),
+        'OFFER_APPROVED',
+        'Your offer has been approved and is ready for your review'
+      );
+
+      return offer;
+    }
+
+    // Still waiting for more approvals
+    return offer.save();
+  }
+
+  async getOfferApprovalStatus(offerId: string): Promise<{
+    finalStatus: OfferFinalStatus;
+    pendingApprovers: any[];
+    completedApprovers: any[];
+  }> {
+    const offer = await this.getOfferById(offerId);
+
+    const pendingApprovers = offer.approvers.filter((a) => a.status === ApprovalStatus.PENDING);
+    const completedApprovers = offer.approvers.filter((a) => a.status !== ApprovalStatus.PENDING);
+
+    return {
+      finalStatus: offer.finalStatus,
+      pendingApprovers,
+      completedApprovers,
+    };
+  }
+
+  // ==================== REC-018: E-signed Offer Letters ====================
+
+  async respondToOffer(offerId: string, dto: RespondToOfferDto): Promise<OfferDocument> {
+    const offer = await this.offerModel.findById(offerId).exec();
+    if (!offer) {
+      throw new NotFoundException(`Offer with ID ${offerId} not found`);
+    }
+
+    // Check that offer is approved before candidate can respond
+    if (offer.finalStatus !== OfferFinalStatus.APPROVED) {
+      throw new BadRequestException('Can only respond to approved offers');
+    }
+
+    // Check that candidate hasn't already responded
+    if (offer.applicantResponse !== OfferResponseStatus.PENDING) {
+      throw new BadRequestException('Candidate has already responded to this offer');
+    }
+
+    offer.applicantResponse = dto.response;
+
+    // If accepted, proceed to e-signature step
+    if (dto.response === OfferResponseStatus.ACCEPTED) {
+      await this._notifyCandidate(
+        offer.candidateId.toString(),
+        'OFFER_ACCEPTED',
+        'Please proceed to sign the offer letter'
+      );
+    } else if (dto.response === OfferResponseStatus.REJECTED) {
+      offer.finalStatus = OfferFinalStatus.REJECTED;
+      await this._notifyCandidate(
+        offer.candidateId.toString(),
+        'OFFER_DECLINED',
+        'You have declined the offer'
+      );
+    }
+
+    return offer.save();
+  }
+
+  async signOffer(offerId: string, dto: SignOfferDto): Promise<OfferDocument> {
+    const offer = await this.offerModel.findById(offerId).exec();
+    if (!offer) {
+      throw new NotFoundException(`Offer with ID ${offerId} not found`);
+    }
+
+    // Check that offer is accepted before signing
+    if (offer.applicantResponse !== OfferResponseStatus.ACCEPTED) {
+      throw new BadRequestException('Offer must be accepted before signing');
+    }
+
+    const now = new Date();
+
+    // Mock e-signature implementation using timestamps
+    switch (dto.role) {
+      case 'candidate':
+        if (offer.candidateSignedAt) {
+          throw new BadRequestException('Candidate has already signed this offer');
+        }
+        offer.candidateSignedAt = now;
+        await this._notifyCandidate(
+          offer.candidateId.toString(),
+          'SIGNATURE_RECORDED',
+          'Your signature has been recorded'
+        );
+        break;
+
+      case 'hr':
+        if (offer.hrSignedAt) {
+          throw new BadRequestException('HR has already signed this offer');
+        }
+        offer.hrSignedAt = now;
+        break;
+
+      case 'manager':
+        if (offer.managerSignedAt) {
+          throw new BadRequestException('Manager has already signed this offer');
+        }
+        offer.managerSignedAt = now;
+        break;
+
+      default:
+        throw new BadRequestException('Invalid signer role');
+    }
+
+    await offer.save();
+
+    // Check if all signatures collected
+    const allSignaturesCollected =
+      offer.candidateSignedAt && offer.hrSignedAt && offer.managerSignedAt;
+
+    if (allSignaturesCollected) {
+      // Use APPROVED instead of ACCEPTED since ACCEPTED doesn't exist in the enum
+      // The offer is already APPROVED at this point, signatures just finalize it
+      // No need to change finalStatus - it stays as APPROVED
+      await offer.save();
+
+      await this._notifyCandidate(
+        offer.candidateId.toString(),
+        'OFFER_FULLY_SIGNED',
+        'All signatures collected. Proceeding to contract creation.'
+      );
+
+      // This will trigger contract creation in REC-029
+    }
+
+    return offer;
+  }
+
+  async getOfferSignatureStatus(offerId: string): Promise<{
+    candidateSigned: boolean;
+    candidateSignedAt?: Date;
+    hrSigned: boolean;
+    hrSignedAt?: Date;
+    managerSigned: boolean;
+    managerSignedAt?: Date;
+    allSignaturesCollected: boolean;
+  }> {
+    const offer = await this.getOfferById(offerId);
+
+    return {
+      candidateSigned: !!offer.candidateSignedAt,
+      candidateSignedAt: offer.candidateSignedAt,
+      hrSigned: !!offer.hrSignedAt,
+      hrSignedAt: offer.hrSignedAt,
+      managerSigned: !!offer.managerSignedAt,
+      managerSignedAt: offer.managerSignedAt,
+      allSignaturesCollected: !!(offer.candidateSignedAt && offer.hrSignedAt && offer.managerSignedAt),
+    };
+  }
+
+  // ==================== REC-029: Contract Creation & Onboarding Trigger ====================
+
+  async createContract(offerId: string): Promise<ContractDocument> {
+    const offer = await this.offerModel.findById(offerId).populate('applicationId').exec();
+    if (!offer) {
+      throw new NotFoundException(`Offer with ID ${offerId} not found`);
+    }
+
+    // Check that all signatures are collected
+    const signatureStatus = await this.getOfferSignatureStatus(offerId);
+    if (!signatureStatus.allSignaturesCollected) {
+      throw new BadRequestException('All signatures must be collected before creating a contract');
+    }
+
+    // Check if contract already exists
+    const existingContract = await this.contractModel.findOne({ offerId: offer._id }).exec();
+    if (existingContract) {
+      return existingContract;
+    }
+
+    // Create contract from offer data
+    const contract = new this.contractModel({
+      offerId: offer._id,
+      acceptanceDate: offer.candidateSignedAt,
+      grossSalary: offer.grossSalary,
+      signingBonus: offer.signingBonus,
+      employeeSignedAt: offer.candidateSignedAt,
+      employerSignedAt: offer.hrSignedAt,
+    });
+
+    const savedContract = await contract.save();
+
+    // Update application status to HIRED
+    const application = await this.applicationModel.findById(offer.applicationId).exec();
+    if (application) {
+      application.status = ApplicationStatus.HIRED;
+      await application.save();
+
+      // Log status change
+      const historyRecord = new this.applicationHistoryModel({
+        applicationId: application._id,
+        oldStage: ApplicationStage.OFFER,
+        newStage: ApplicationStage.OFFER,
+        oldStatus: ApplicationStatus.OFFER,
+        newStatus: ApplicationStatus.HIRED,
+        changedBy: offer.hrEmployeeId || offer.candidateId,
+      });
+      await historyRecord.save();
+    }
+
+    // Trigger onboarding creation
+    // Note: employeeId should be created from candidate in real implementation
+    // For now, using candidateId as placeholder
+    await this.onboardingService.createOnboardingChecklist(
+      offer.candidateId.toString(),
+      savedContract._id.toString(),
+    );
+
+    await this._notifyCandidate(
+      offer.candidateId.toString(),
+      'CONTRACT_CREATED',
+      'Your employment contract has been created. Onboarding process initiated.',
+    );
+
+    return savedContract;
+  }
+
+  async getContractById(id: string): Promise<ContractDocument> {
+    const contract = await this.contractModel
+      .findById(id)
+      .populate('offerId')
+      .exec();
+
+    if (!contract) {
+      throw new NotFoundException(`Contract with ID ${id} not found`);
+    }
+
+    return contract;
+  }
+
+  async getContractByOffer(offerId: string): Promise<ContractDocument | null> {
+    return this.contractModel
+      .findOne({ offerId: new Types.ObjectId(offerId) })
+      .populate('offerId')
+      .exec();
+  }
+
+  async getAllContracts(): Promise<ContractDocument[]> {
+    return this.contractModel
+      .find()
+      .populate('offerId')
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
   // ==================== Private Helper Methods ====================
 
   private async _notifyCandidate(
@@ -698,5 +1215,14 @@ export class RecruitmentService {
       allAvailable: true,
       unavailable: [],
     };
+  }
+
+  private async _notifyApprover(
+    employeeId: string,
+    type: string,
+    message: string,
+  ): Promise<void> {
+    console.log(`[NOTIFICATION] To Approver: ${employeeId}, Type: ${type}, Message: ${message}`);
+    // TODO: Call TimeManagementService.createNotificationLog when implemented
   }
 }
