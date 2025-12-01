@@ -90,6 +90,12 @@ export class RecruitmentService {
   // ==================== REC-003: Job Description Templates ====================
 
   async createJobTemplate(dto: CreateJobTemplateDto): Promise<JobTemplateDocument> {
+    // Validate department exists in Organization Structure (REC-003 input from OS)
+    const departmentValidation = await this.validateDepartment(dto.department);
+    if (!departmentValidation.valid) {
+      throw new BadRequestException(`Department '${dto.department}' not found in organization structure`);
+    }
+
     const template = new this.jobTemplateModel(dto);
     return template.save();
   }
@@ -1235,6 +1241,84 @@ export class RecruitmentService {
       message,
     });
     await notification.save();
+  }
+
+  // ==================== Organization Structure Integration ====================
+  // These methods integrate with the Organization Structure subsystem (REC-003, REC-023)
+  // The OS team provides: getPositionByName, getAllPositions, getDepartmentByName
+
+  /**
+   * Validates that a department exists in the organization structure
+   * Used for REC-003 (Job Templates) and clearance sign-offs
+   */
+  async validateDepartment(departmentName: string): Promise<{ valid: boolean; department: any | null }> {
+    try {
+      // Call OS team's getDepartmentByName method
+      const osService = this.organizationStructureService as any;
+      if (typeof osService.getDepartmentByName === 'function') {
+        const department = await osService.getDepartmentByName(departmentName);
+        return { valid: !!department, department };
+      }
+      // Method not yet implemented by OS team
+      console.warn(`[OS INTEGRATION] getDepartmentByName not yet implemented`);
+      return { valid: true, department: null };
+    } catch (error) {
+      console.warn(`[OS INTEGRATION] getDepartmentByName error: ${error.message}`);
+      // Fallback: allow operation to proceed, log warning
+      return { valid: true, department: null };
+    }
+  }
+
+  /**
+   * Validates that a position exists in the organization structure
+   * Used for REC-003 (Job Templates) and REC-023 (Job Requisitions)
+   */
+  async validatePosition(positionName: string): Promise<{ valid: boolean; position: any | null }> {
+    try {
+      // Call OS team's getPositionByName method
+      const osService = this.organizationStructureService as any;
+      if (typeof osService.getPositionByName === 'function') {
+        const position = await osService.getPositionByName(positionName);
+        return { valid: !!position, position };
+      }
+      // Method not yet implemented by OS team
+      console.warn(`[OS INTEGRATION] getPositionByName not yet implemented`);
+      return { valid: true, position: null };
+    } catch (error) {
+      console.warn(`[OS INTEGRATION] getPositionByName error: ${error.message}`);
+      // Fallback: allow operation to proceed, log warning
+      return { valid: true, position: null };
+    }
+  }
+
+  /**
+   * Gets all available positions from the organization structure
+   * Used for REC-003 (Job Templates) to show available positions
+   */
+  async getAvailablePositions(): Promise<any[]> {
+    try {
+      // Call OS team's getAllPositions method
+      const osService = this.organizationStructureService as any;
+      if (typeof osService.getAllPositions === 'function') {
+        const positions = await osService.getAllPositions();
+        return positions || [];
+      }
+      // Method not yet implemented by OS team
+      console.warn(`[OS INTEGRATION] getAllPositions not yet implemented`);
+      return [];
+    } catch (error) {
+      console.warn(`[OS INTEGRATION] getAllPositions error: ${error.message}`);
+      // Fallback: return empty array
+      return [];
+    }
+  }
+
+  /**
+   * Gets department information for clearance sign-offs (OFF-006, OFF-010)
+   */
+  async getDepartmentForClearance(departmentName: string): Promise<any | null> {
+    const result = await this.validateDepartment(departmentName);
+    return result.department;
   }
 }
 

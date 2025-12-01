@@ -67,6 +67,23 @@ export class RecruitmentController {
     await this.recruitmentService.deleteJobTemplate(id);
   }
 
+  // ==================== Organization Structure Integration ====================
+
+  @Get('positions')
+  async getAvailablePositions() {
+    return this.recruitmentService.getAvailablePositions();
+  }
+
+  @Get('departments/:name/validate')
+  async validateDepartment(@Param('name') name: string) {
+    return this.recruitmentService.validateDepartment(name);
+  }
+
+  @Get('positions/:name/validate')
+  async validatePosition(@Param('name') name: string) {
+    return this.recruitmentService.validatePosition(name);
+  }
+
   // ==================== REC-004: Hiring Process Stages ====================
 
   @Get('stages')
