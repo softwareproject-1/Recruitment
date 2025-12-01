@@ -25,6 +25,12 @@ import { Contract, ContractDocument } from '../models/contract.schema';
 import { Offer, OfferDocument } from '../models/offer.schema';
 import { Document as RecruitmentDocument, DocumentDocument } from '../models/document.schema';
 import { Application, ApplicationDocument } from '../models/application.schema';
+import { employeeSigningBonus, employeeSigningBonusDocument } from '../../payroll-execution/models/EmployeeSigningBonus.schema';
+import { NotificationLog, NotificationLogDocument } from '../../time-management/models/notification-log.schema';
+import { EmployeeSystemRole, EmployeeSystemRoleDocument } from '../../employee-profile/models/employee-system-role.schema';
+import { Candidate, CandidateDocument } from '../../employee-profile/models/candidate.schema';
+import { BonusStatus } from '../../payroll-execution/enums/payroll-execution-enum';
+import { SystemRole } from '../../employee-profile/enums/employee-profile.enums';
 
 // Enums
 import { OnboardingTaskStatus } from '../enums/onboarding-task-status.enum';
@@ -107,6 +113,18 @@ export class OnboardingService {
     
     @InjectModel(Application.name)
     private readonly applicationModel: Model<ApplicationDocument>,
+
+    @InjectModel(employeeSigningBonus.name)
+    private readonly employeeSigningBonusModel: Model<employeeSigningBonusDocument>,
+
+    @InjectModel(NotificationLog.name)
+    private readonly notificationLogModel: Model<NotificationLogDocument>,
+
+    @InjectModel(EmployeeSystemRole.name)
+    private readonly employeeSystemRoleModel: Model<EmployeeSystemRoleDocument>,
+
+    @InjectModel(Candidate.name)
+    private readonly candidateModel: Model<CandidateDocument>,
     
     private readonly notificationService: NotificationService,
     private readonly employeeProfileService: EmployeeProfileService,
@@ -803,10 +821,16 @@ export class OnboardingService {
     const contract = await this.contractModel.findById(onboarding.contractId).exec();
     const offer = contract ? await this.offerModel.findById(contract.offerId).exec() : null;
 
+    // Look up candidate to get employee name
+    const candidate = await this.candidateModel.findById(onboarding.employeeId).exec();
+    const employeeName = candidate?.firstName
+      ? `${candidate.firstName} ${candidate.lastName || ''}`.trim()
+      : 'New Hire';
+
     // Create provisioning request
     const provRequest: ProvisioningRequest = {
       employeeId: onboarding.employeeId.toString(),
-      employeeName: 'New Hire', // Would get from candidate in real impl
+      employeeName,
       email: `employee.${onboarding.employeeId}@company.com`,
       department: offer?.role || 'Unknown',
       position: offer?.role || 'Unknown',
@@ -1090,38 +1114,86 @@ export class OnboardingService {
   // ONB-013: AUTOMATED ACCOUNT PROVISIONING & REVOCATION
   // BR 9(b): IT provisioning is automated
   // BR 20: Support onboarding cancellation for "no show"
+  // 
+  // When scheduling provisioning, send a notification to System Admin so they
+  // can provide the employee email and other access credentials.
   // ============================================================================
 
   /**
    * Schedule account provisioning for start date
+   * Sends notification to System Admin to set up email for new hire
    */
   async scheduleProvisioning(dto: ScheduleProvisioningDto): Promise<{
     scheduled: boolean;
     scheduledFor: Date;
     systems: string[];
     taskId: string;
+    notificationSent: boolean;
   }> {
     const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
     if (!onboarding) {
       throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
     }
 
+    // Look up candidate to get employee name
+    const candidate = await this.candidateModel.findById(onboarding.employeeId).exec();
+    const employeeName = candidate?.firstName
+      ? `${candidate.firstName} ${candidate.lastName || ''}`.trim()
+      : 'New Hire';
+
+    const contract = await this.contractModel.findById(onboarding.contractId).exec();
+    const offer = contract ? await this.offerModel.findById(contract.offerId).exec() : null;
+
     const provRequest: ProvisioningRequest = {
       employeeId: onboarding.employeeId.toString(),
-      employeeName: 'New Hire',
+      employeeName,
       email: `employee.${onboarding.employeeId}@company.com`,
-      department: 'Unknown',
-      position: 'Unknown',
+      department: offer?.role || 'Unknown',
+      position: offer?.role || 'Unknown',
       startDate: dto.startDate,
     };
 
     const result = await this.itProvisioningService.scheduleProvisioning(provRequest, dto.systems);
+
+    // ONB-013: Send notification to System Admin for email setup
+    let notificationSent = false;
+    try {
+      // Find all System Admins to notify
+      const systemAdmins = await this.employeeSystemRoleModel.find({
+        roles: SystemRole.SYSTEM_ADMIN,
+      }).exec();
+
+      // Send notification to each System Admin
+      for (const adminRole of systemAdmins) {
+        await this.notificationService.sendNotification({
+          recipientId: adminRole.employeeProfileId.toString(),
+          type: 'IT_PROVISIONING_REQUESTED',
+          subject: '🔧 IT Provisioning Request - New Hire Email Setup Required',
+          message: `A new hire (Employee ID: ${onboarding.employeeId}) requires IT provisioning. Please set up email and system access. Systems requested: ${dto.systems.join(', ')}. Start date: ${dto.startDate.toDateString()}.`,
+          metadata: {
+            onboardingId: dto.onboardingId,
+            employeeId: onboarding.employeeId.toString(),
+            systems: dto.systems,
+            startDate: dto.startDate.toISOString(),
+          },
+        });
+        notificationSent = true;
+      }
+
+      // If no System Admins found, log a warning
+      if (systemAdmins.length === 0) {
+        console.warn('No System Admins found to notify for IT provisioning request');
+      }
+    } catch (error) {
+      console.error('Failed to send notification to System Admin:', error);
+    }
 
     return {
       scheduled: true,
       scheduledFor: result.scheduledFor,
       systems: result.systems,
       taskId: result.taskId,
+      notificationSent,
     };
   }
 
@@ -1169,7 +1241,7 @@ export class OnboardingService {
     // Mark onboarding as cancelled (set all tasks to cancelled state)
     for (const task of onboarding.tasks) {
       if (task.status !== OnboardingTaskStatus.COMPLETED) {
-        task.status = OnboardingTaskStatus.PENDING; // Using PENDING as "cancelled" since we can't add enums
+        task.status = OnboardingTaskStatus.CANCELLED;
         task.notes = `Cancelled: ${dto.reason}`;
       }
     }
@@ -1197,10 +1269,14 @@ export class OnboardingService {
   // As a HR Manager, I want the system to automatically handle payroll
   // initiation based on the contract signing day.
   // BR 9(a): Auto onboarding tasks for HR (payroll & benefits creation)
+  // 
+  // Simplified: Just verify start date exists on contract. If already set
+  // in a previous phase, this step can be skipped.
   // ============================================================================
 
   /**
    * Initiate payroll for a new hire
+   * Simplified: Verifies effective date is provided
    */
   async initiatePayroll(dto: InitiatePayrollDto): Promise<PayrollInitiationResultDto> {
     const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
@@ -1213,39 +1289,28 @@ export class OnboardingService {
       throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
     }
 
-    // Calculate pro-rated amount if needed
-    let proRatedAmount: number | undefined;
-    if (dto.proRateFirstSalary) {
-      const startDay = dto.effectiveDate.getDate();
-      const daysInMonth = new Date(
-        dto.effectiveDate.getFullYear(),
-        dto.effectiveDate.getMonth() + 1,
-        0,
-      ).getDate();
-      const workingDays = daysInMonth - startDay + 1;
-      proRatedAmount = Math.round((contract.grossSalary / daysInMonth) * workingDays);
+    // Check if payroll task already exists (may have been done in previous phase)
+    const existingPayrollTask = onboarding.tasks.find(
+      (t) => t.name === 'Payroll account setup' && t.status === OnboardingTaskStatus.COMPLETED,
+    );
+    
+    if (existingPayrollTask) {
+      return {
+        success: true,
+        onboardingId: dto.onboardingId,
+        effectiveDate: dto.effectiveDate,
+        firstPayrollCycle: 'current',
+        grossSalary: contract.grossSalary,
+        message: 'Payroll already initiated - completed in previous phase',
+      };
     }
 
-    // Store payroll initiation record
-    const payrollData = {
-      onboardingId: dto.onboardingId,
-      contractId: dto.contractId,
-      effectiveDate: dto.effectiveDate,
-      grossSalary: contract.grossSalary,
-      proRatedAmount,
-      payrollCycle: dto.payrollCycle || 'current',
-      initiatedAt: new Date().toISOString(),
-      status: 'initiated',
-    };
+    // Verify effective date is provided in the DTO
+    if (!dto.effectiveDate) {
+      throw new BadRequestException('Effective date must be provided for payroll initiation');
+    }
 
-    const doc = await this.documentModel.create({
-      ownerId: onboarding.employeeId,
-      type: DocumentType.CERTIFICATE,
-      filePath: `${this.PAYROLL_PREFIX}${JSON.stringify(payrollData)}`,
-      uploadedAt: new Date(),
-    });
-
-    // Add payroll task to onboarding
+    // Add payroll initiation task to onboarding
     onboarding.tasks.push({
       name: 'Payroll account setup',
       department: 'HR',
@@ -1257,12 +1322,10 @@ export class OnboardingService {
     return {
       success: true,
       onboardingId: dto.onboardingId,
-      payrollRecordId: (doc._id as Types.ObjectId).toString(),
       effectiveDate: dto.effectiveDate,
       firstPayrollCycle: dto.payrollCycle || 'current',
       grossSalary: contract.grossSalary,
-      proRatedAmount,
-      message: 'Payroll initiated successfully',
+      message: 'Payroll initiation verified - start date confirmed',
     };
   }
 
@@ -1270,10 +1333,14 @@ export class OnboardingService {
   // ONB-019: SIGNING BONUS PROCESSING
   // As a HR Manager, I want the system to automatically process signing bonuses.
   // BR 9(a): Related to payroll processing
+  // 
+  // Creates an employeeSigningBonus document in the payroll-execution module
+  // to track the signing bonus for this employee.
   // ============================================================================
 
   /**
    * Process signing bonus for a new hire
+   * Creates an employeeSigningBonus document in payroll-execution
    */
   async processSigningBonus(dto: ProcessSigningBonusDto): Promise<SigningBonusResultDto> {
     const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
@@ -1321,23 +1388,17 @@ export class OnboardingService {
         break;
     }
 
-    // Store signing bonus record
-    const bonusData = {
-      onboardingId: dto.onboardingId,
-      contractId: dto.contractId,
-      amount: bonusAmount,
-      paymentSchedule: dto.paymentSchedule,
-      scheduledPaymentDate: scheduledPaymentDate.toISOString(),
-      notes: dto.notes,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-
-    const doc = await this.documentModel.create({
-      ownerId: onboarding.employeeId,
-      type: DocumentType.CERTIFICATE,
-      filePath: `${this.BONUS_PREFIX}${JSON.stringify(bonusData)}`,
-      uploadedAt: new Date(),
+    // Create employeeSigningBonus document in payroll-execution
+    // Note: signingBonusId references the configuration, we use a placeholder 
+    // ObjectId if not provided in the DTO
+    const signingBonusRecord = await this.employeeSigningBonusModel.create({
+      employeeId: onboarding.employeeId,
+      signingBonusId: dto.signingBonusConfigId 
+        ? new Types.ObjectId(dto.signingBonusConfigId)
+        : new Types.ObjectId(), // Placeholder if no config reference
+      givenAmount: bonusAmount,
+      paymentDate: scheduledPaymentDate,
+      status: BonusStatus.PENDING,
     });
 
     // Add bonus task to onboarding
@@ -1352,7 +1413,7 @@ export class OnboardingService {
     return {
       success: true,
       onboardingId: dto.onboardingId,
-      signingBonusRecordId: (doc._id as Types.ObjectId).toString(),
+      signingBonusRecordId: signingBonusRecord._id.toString(),
       amount: bonusAmount,
       status: 'pending',
       scheduledPaymentDate,

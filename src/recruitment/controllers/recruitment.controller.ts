@@ -10,7 +10,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { RecruitmentService } from '../services/recruitment.service';
+import { RecruitmentService, InterviewStatusService } from '../services/recruitment.service';
 
 // DTOs
 import {
@@ -415,5 +415,15 @@ export class RecruitmentController {
   @Get('analytics/progress')
   async getAllRequisitionsProgress() {
     return this.recruitmentService.getAllRequisitionsProgress();
+  }
+}
+
+@Controller('interview-status')
+export class InterviewStatusController {
+  constructor(private readonly interviewStatusService: InterviewStatusService) {}
+
+  @Get(':employeeId')
+  async getStatus(@Param('employeeId') employeeId: string) {
+    return this.interviewStatusService.getInterviewerStatus(employeeId);
   }
 }

@@ -1,5 +1,5 @@
 /**
- * NotificationService (Stub Implementation)
+ * NotificationService (MongoDB-Persisted Implementation)
  * 
  * ONB-005: As a New Hire, I want to receive reminders and notifications,
  *          so that I don't miss important onboarding tasks.
@@ -7,11 +7,14 @@
  * BR 12: The system must support sending reminders and task assignments
  *        to responsible parties, and track delivery and status accordingly.
  * 
- * This is a stub service that logs notifications to console.
- * In production, this would integrate with email, SMS, or push notification services.
+ * This service persists notifications to MongoDB using the NotificationLog schema
+ * from time-management module.
  */
 
 import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { NotificationLog, NotificationLogDocument } from '../../time-management/models/notification-log.schema';
 
 /**
  * Notification types supported by the system
@@ -25,7 +28,9 @@ export type NotificationType =
   | 'ONBOARDING_COMPLETED'
   | 'OFFER_SENT'
   | 'OFFER_SIGNED'
-  | 'CONTRACT_READY';
+  | 'CONTRACT_READY'
+  | 'IT_PROVISIONING_REQUESTED'
+  | 'SYSTEM_ACCESS_GRANTED';
 
 /**
  * Notification channel types
@@ -62,35 +67,40 @@ export interface NotificationRecord {
 
 @Injectable()
 export class NotificationService {
-  // In-memory storage for notification logs (stub)
-  private notificationLog: NotificationRecord[] = [];
-  private notificationCounter = 0;
+  constructor(
+    @InjectModel(NotificationLog.name)
+    private readonly notificationLogModel: Model<NotificationLogDocument>,
+  ) {}
 
   /**
-   * Send a notification (stub - logs to console)
+   * Send a notification (persists to MongoDB)
    * 
    * @param payload - The notification payload
    * @returns NotificationRecord - The sent notification record
    */
   async sendNotification(payload: NotificationPayload): Promise<NotificationRecord> {
-    this.notificationCounter++;
-    const notificationId = `NOTIF-${Date.now()}-${this.notificationCounter}`;
+    // Persist to MongoDB
+    const savedLog = await this.notificationLogModel.create({
+      to: new Types.ObjectId(payload.recipientId),
+      type: payload.type,
+      message: `${payload.subject}: ${payload.message}`,
+    });
 
     const record: NotificationRecord = {
-      notificationId,
+      notificationId: savedLog._id.toString(),
       recipientId: payload.recipientId,
       type: payload.type,
       subject: payload.subject,
       message: payload.message,
-      channel: payload.channel || 'CONSOLE',
-      sentAt: new Date(),
+      channel: payload.channel || 'IN_APP',
+      sentAt: new Date(), // Using current time since timestamps are auto-managed
       status: 'SENT',
       metadata: payload.metadata,
     };
 
-    // Log to console (stub behavior)
+    // Log to console for debugging
     console.log('========================================');
-    console.log('📧 NOTIFICATION SENT (Stub)');
+    console.log('📧 NOTIFICATION SENT');
     console.log('========================================');
     console.log(`ID: ${record.notificationId}`);
     console.log(`To: ${payload.recipientId}${payload.recipientEmail ? ` (${payload.recipientEmail})` : ''}`);
@@ -103,9 +113,6 @@ export class NotificationService {
       console.log(`Metadata: ${JSON.stringify(payload.metadata)}`);
     }
     console.log('========================================');
-
-    // Store in memory
-    this.notificationLog.push(record);
 
     return record;
   }
@@ -198,21 +205,44 @@ export class NotificationService {
    * Get all notifications for a recipient
    */
   async getNotificationsForRecipient(recipientId: string): Promise<NotificationRecord[]> {
-    return this.notificationLog.filter((n) => n.recipientId === recipientId);
+    const logs = await this.notificationLogModel.find({
+      to: new Types.ObjectId(recipientId),
+    }).exec();
+    
+    return logs.map((log) => ({
+      notificationId: log._id.toString(),
+      recipientId: log.to.toString(),
+      type: log.type as NotificationType,
+      subject: log.type,
+      message: log.message || '',
+      channel: 'IN_APP' as NotificationChannel,
+      sentAt: new Date(), // Using current time as fallback
+      status: 'SENT' as const,
+    }));
   }
 
   /**
    * Get all notification logs (for admin/debugging)
    */
   async getAllNotifications(): Promise<NotificationRecord[]> {
-    return [...this.notificationLog];
+    const logs = await this.notificationLogModel.find().exec();
+    
+    return logs.map((log) => ({
+      notificationId: log._id.toString(),
+      recipientId: log.to.toString(),
+      type: log.type as NotificationType,
+      subject: log.type,
+      message: log.message || '',
+      channel: 'IN_APP' as NotificationChannel,
+      sentAt: new Date(), // Using current time as fallback
+      status: 'SENT' as const,
+    }));
   }
 
   /**
-   * Clear notification log (for testing)
+   * Clear notification log (for testing only)
    */
-  clearLog(): void {
-    this.notificationLog = [];
-    this.notificationCounter = 0;
+  async clearLog(): Promise<void> {
+    await this.notificationLogModel.deleteMany({}).exec();
   }
 }

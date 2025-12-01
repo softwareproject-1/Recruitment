@@ -15,8 +15,12 @@
  * - Unnamed: Candidate document uploads
  */
 
-import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { OnboardingService } from '../services/onboarding.service';
+import { AuthenticationGuard } from '../../auth/guards/authentication.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { SystemRole } from '../../employee-profile/enums/employee-profile.enums';
 import {
   // ONB-001
   CreateChecklistTemplateDto,
@@ -64,6 +68,7 @@ import {
 } from '../dto/onboarding.dto';
 
 @Controller('onboarding')
+@UseGuards(AuthenticationGuard, RolesGuard)
 export class OnboardingController {
   constructor(private readonly onboardingService: OnboardingService) {}
 
@@ -82,6 +87,7 @@ export class OnboardingController {
    * @returns ChecklistTemplateDto - Created template
    */
   @Post('templates')
+  @Roles(SystemRole.HR_MANAGER)
   async createChecklistTemplate(
     @Body() dto: CreateChecklistTemplateDto,
   ): Promise<ChecklistTemplateDto> {
@@ -96,6 +102,7 @@ export class OnboardingController {
    * @returns ChecklistTemplateDto[] - All templates
    */
   @Get('templates')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getChecklistTemplates(): Promise<ChecklistTemplateDto[]> {
     return this.onboardingService.getChecklistTemplates();
   }
@@ -109,6 +116,7 @@ export class OnboardingController {
    * @returns ChecklistTemplateDto | null - The template or null
    */
   @Get('templates/:templateId')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getChecklistTemplateById(
     @Param('templateId') templateId: string,
   ): Promise<ChecklistTemplateDto | null> {
@@ -126,6 +134,7 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto - Updated onboarding
    */
   @Post(':onboardingId/apply-template')
+  @Roles(SystemRole.HR_MANAGER)
   async applyTemplateToOnboarding(
     @Param('onboardingId') onboardingId: string,
     @Body() body: { templateId: string; startDate: Date },
@@ -152,6 +161,7 @@ export class OnboardingController {
    * @returns SignedContractDetailsDto - Contract details
    */
   @Get('contracts/:contractId')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getSignedContractDetails(
     @Param('contractId') contractId: string,
   ): Promise<SignedContractDetailsDto> {
@@ -169,6 +179,7 @@ export class OnboardingController {
    * @returns EmployeeProfileCreatedDto - Result of creation
    */
   @Post('contracts/:contractId/create-employee')
+  @Roles(SystemRole.HR_MANAGER)
   async createEmployeeFromContract(
     @Param('contractId') contractId: string,
     @Body() dto: Omit<CreateEmployeeFromContractDto, 'contractId'>,
@@ -196,6 +207,7 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto | null - Tracker or null if not found
    */
   @Get('tracker/employee/:employeeId')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE)
   async getOnboardingTrackerByEmployee(
     @Param('employeeId') employeeId: string,
   ): Promise<OnboardingTrackerDto> {
@@ -211,6 +223,7 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto - The tracker
    */
   @Get('tracker/:onboardingId')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE)
   async getOnboardingTracker(
     @Param('onboardingId') onboardingId: string,
   ): Promise<OnboardingTrackerDto> {
@@ -225,6 +238,7 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto[] - All onboardings
    */
   @Get('all')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getAllOnboardings(): Promise<OnboardingTrackerDto[]> {
     return this.onboardingService.getAllOnboardings();
   }
@@ -240,6 +254,7 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto - Updated tracker
    */
   @Put(':onboardingId/tasks/:taskIndex/status')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE)
   async updateTaskStatus(
     @Param('onboardingId') onboardingId: string,
     @Param('taskIndex') taskIndex: string,
@@ -263,6 +278,7 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto - Updated tracker
    */
   @Post(':onboardingId/tasks/:taskIndex/complete')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE)
   async completeTask(
     @Param('onboardingId') onboardingId: string,
     @Param('taskIndex') taskIndex: string,
@@ -291,6 +307,7 @@ export class OnboardingController {
    * @returns Result of reminder send
    */
   @Post(':onboardingId/tasks/:taskIndex/remind')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async sendTaskReminder(
     @Param('onboardingId') onboardingId: string,
     @Param('taskIndex') taskIndex: string,
@@ -309,6 +326,7 @@ export class OnboardingController {
    * @returns Overdue task information
    */
   @Get('overdue-tasks')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getOverdueTasks(): Promise<{
     onboardingId: string;
     employeeId: string;
@@ -330,6 +348,7 @@ export class OnboardingController {
    * @returns Bulk reminder results
    */
   @Post('reminders/send-bulk')
+  @Roles(SystemRole.HR_MANAGER)
   async sendBulkReminders(): Promise<{
     remindersSent: number;
     tasksReminded: { onboardingId: string; taskIndex: number; taskName: string }[];
@@ -352,6 +371,7 @@ export class OnboardingController {
    * @returns DocumentRecordDto - Uploaded document record
    */
   @Post('documents/upload')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE)
   async uploadComplianceDocument(
     @Body() dto: UploadDocumentDto,
   ): Promise<DocumentRecordDto> {
@@ -368,6 +388,7 @@ export class OnboardingController {
    * @returns DocumentRecordDto - Updated document
    */
   @Post('documents/:documentId/verify')
+  @Roles(SystemRole.HR_MANAGER)
   async verifyDocument(
     @Param('documentId') documentId: string,
     @Body() dto: VerifyDocumentDto,
@@ -385,6 +406,7 @@ export class OnboardingController {
    * @returns ComplianceStatusDto - Compliance status
    */
   @Get('compliance/:onboardingId')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getComplianceStatus(
     @Param('onboardingId') onboardingId: string,
   ): Promise<ComplianceStatusDto> {
@@ -407,6 +429,7 @@ export class OnboardingController {
    * @returns SignedContractUploadResultDto - Upload result
    */
   @Post('contracts/:contractId/upload-signed')
+  @Roles(SystemRole.JOB_CANDIDATE, SystemRole.HR_MANAGER)
   async uploadSignedContract(
     @Param('contractId') contractId: string,
     @Body() dto: Omit<UploadSignedContractDto, 'contractId'>,
@@ -428,6 +451,7 @@ export class OnboardingController {
    * @returns FormUploadResultDto - Upload result
    */
   @Post(':onboardingId/forms/upload')
+  @Roles(SystemRole.JOB_CANDIDATE, SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async uploadOnboardingForm(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<UploadOnboardingFormDto, 'onboardingId'>,
@@ -456,6 +480,7 @@ export class OnboardingController {
    * @returns ProvisioningResultDto - Result of provisioning request
    */
   @Post(':onboardingId/provision-access')
+  @Roles(SystemRole.SYSTEM_ADMIN, SystemRole.HR_MANAGER)
   async provisionSystemAccess(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<ProvisionAccessDto, 'onboardingId'>,
@@ -475,6 +500,7 @@ export class OnboardingController {
    * @returns ProvisioningStatusDto - Current provisioning status
    */
   @Get(':onboardingId/provisioning-status')
+  @Roles(SystemRole.SYSTEM_ADMIN, SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE)
   async getProvisioningStatus(
     @Param('onboardingId') onboardingId: string,
   ): Promise<ProvisioningStatusDto> {
@@ -498,6 +524,7 @@ export class OnboardingController {
    * @returns ReservationResultDto - Reservation result
    */
   @Post(':onboardingId/reserve-equipment')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.HR_ADMIN)
   async reserveEquipment(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<ReserveEquipmentDto, 'onboardingId'>,
@@ -518,6 +545,7 @@ export class OnboardingController {
    * @returns ReservationResultDto - Reservation result
    */
   @Post(':onboardingId/reserve-desk')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.HR_ADMIN)
   async reserveDesk(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<ReserveDeskDto, 'onboardingId'>,
@@ -538,6 +566,7 @@ export class OnboardingController {
    * @returns ReservationResultDto - Reservation result
    */
   @Post(':onboardingId/reserve-access-card')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.HR_ADMIN)
   async reserveAccessCard(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<ReserveAccessCardDto, 'onboardingId'>,
@@ -557,6 +586,7 @@ export class OnboardingController {
    * @returns AllReservationsDto - All reservations
    */
   @Get(':onboardingId/reservations')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.HR_ADMIN)
   async getResourceReservations(
     @Param('onboardingId') onboardingId: string,
   ): Promise<AllReservationsDto> {
@@ -581,6 +611,7 @@ export class OnboardingController {
    * @returns Scheduling result
    */
   @Post(':onboardingId/schedule-provisioning')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.SYSTEM_ADMIN)
   async scheduleProvisioning(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<ScheduleProvisioningDto, 'onboardingId'>,
@@ -600,6 +631,7 @@ export class OnboardingController {
    * @returns Scheduling result
    */
   @Post('schedule-revocation')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.SYSTEM_ADMIN)
   async scheduleRevocation(
     @Body() dto: ScheduleRevocationDto,
   ): Promise<{ scheduled: boolean; scheduledFor: Date; taskId: string }> {
@@ -619,6 +651,7 @@ export class OnboardingController {
    * @returns CancelOnboardingResultDto - Cancellation result
    */
   @Delete(':onboardingId')
+  @Roles(SystemRole.HR_MANAGER)
   async cancelOnboarding(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<CancelOnboardingDto, 'onboardingId'>,
@@ -646,6 +679,7 @@ export class OnboardingController {
    * @returns PayrollInitiationResultDto - Initiation result
    */
   @Post(':onboardingId/initiate-payroll')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.PAYROLL_SPECIALIST)
   async initiatePayroll(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<InitiatePayrollDto, 'onboardingId'>,
@@ -673,6 +707,7 @@ export class OnboardingController {
    * @returns SigningBonusResultDto - Processing result
    */
   @Post(':onboardingId/process-signing-bonus')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.PAYROLL_SPECIALIST)
   async processSigningBonus(
     @Param('onboardingId') onboardingId: string,
     @Body() dto: Omit<ProcessSigningBonusDto, 'onboardingId'>,

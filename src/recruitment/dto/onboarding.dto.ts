@@ -1327,6 +1327,12 @@ export class ProcessSigningBonusDto {
   contractId: string;
 
   /**
+   * Optional: Reference to signingBonus configuration in payroll-configuration
+   * If not provided, a placeholder ObjectId will be used
+   */
+  signingBonusConfigId?: string;
+
+  /**
    * Override amount (if different from contract)
    */
   overrideAmount?: number;
