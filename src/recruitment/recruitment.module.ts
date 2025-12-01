@@ -27,6 +27,7 @@ import {ShiftAssignment, ShiftAssignmentSchema} from '../time-management/models/
 import { Shift, ShiftSchema} from '../time-management/models/shift.schema';
 import { NotificationLog, NotificationLogSchema } from '../time-management/models/notification-log.schema';
 import { employeeSigningBonus, employeeSigningBonusSchema } from '../payroll-execution/models/EmployeeSigningBonus.schema';
+import { signingBonus, signingBonusSchema } from '../payroll-configuration/models/signingBonus.schema';
 import { EmployeeSystemRole, EmployeeSystemRoleSchema } from '../employee-profile/models/employee-system-role.schema';
 import { Candidate, CandidateSchema } from '../employee-profile/models/candidate.schema';
 
@@ -63,6 +64,7 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: Interview.name, schema: InterviewSchema },
       { name: NotificationLog.name, schema: NotificationLogSchema },
       { name: employeeSigningBonus.name, schema: employeeSigningBonusSchema },
+      { name: signingBonus.name, schema: signingBonusSchema },
       { name: EmployeeSystemRole.name, schema: EmployeeSystemRoleSchema },
       { name: Candidate.name, schema: CandidateSchema },
     ]),

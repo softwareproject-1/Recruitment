@@ -26,10 +26,12 @@ import { Offer, OfferDocument } from '../models/offer.schema';
 import { Document as RecruitmentDocument, DocumentDocument } from '../models/document.schema';
 import { Application, ApplicationDocument } from '../models/application.schema';
 import { employeeSigningBonus, employeeSigningBonusDocument } from '../../payroll-execution/models/EmployeeSigningBonus.schema';
+import { signingBonus, signingBonusDocument } from '../../payroll-configuration/models/signingBonus.schema';
 import { NotificationLog, NotificationLogDocument } from '../../time-management/models/notification-log.schema';
 import { EmployeeSystemRole, EmployeeSystemRoleDocument } from '../../employee-profile/models/employee-system-role.schema';
 import { Candidate, CandidateDocument } from '../../employee-profile/models/candidate.schema';
 import { BonusStatus } from '../../payroll-execution/enums/payroll-execution-enum';
+import { ConfigStatus } from '../../payroll-configuration/enums/payroll-configuration-enums';
 import { SystemRole } from '../../employee-profile/enums/employee-profile.enums';
 
 // Enums
@@ -116,6 +118,9 @@ export class OnboardingService {
 
     @InjectModel(employeeSigningBonus.name)
     private readonly employeeSigningBonusModel: Model<employeeSigningBonusDocument>,
+
+    @InjectModel(signingBonus.name)
+    private readonly signingBonusConfigModel: Model<signingBonusDocument>,
 
     @InjectModel(NotificationLog.name)
     private readonly notificationLogModel: Model<NotificationLogDocument>,
@@ -1353,7 +1358,25 @@ export class OnboardingService {
       throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
     }
 
-    const bonusAmount = dto.overrideAmount || contract.signingBonus || 0;
+    // If signingBonusConfigId is provided, validate it exists and is approved
+    let signingBonusConfig: signingBonusDocument | null = null;
+    let configBonusAmount = 0;
+
+    if (dto.signingBonusConfigId) {
+      signingBonusConfig = await this.signingBonusConfigModel.findById(dto.signingBonusConfigId).exec();
+      if (!signingBonusConfig) {
+        throw new NotFoundException(`Signing bonus config with ID ${dto.signingBonusConfigId} not found`);
+      }
+      if (signingBonusConfig.status !== ConfigStatus.APPROVED) {
+        throw new BadRequestException(
+          `Signing bonus config "${signingBonusConfig.positionName}" is not approved (current status: ${signingBonusConfig.status})`,
+        );
+      }
+      configBonusAmount = signingBonusConfig.amount;
+    }
+
+    // Priority: 1) override amount, 2) config amount, 3) contract signing bonus
+    const bonusAmount = dto.overrideAmount || configBonusAmount || contract.signingBonus || 0;
 
     if (bonusAmount <= 0) {
       return {
@@ -1389,12 +1412,11 @@ export class OnboardingService {
     }
 
     // Create employeeSigningBonus document in payroll-execution
-    // Note: signingBonusId references the configuration, we use a placeholder 
-    // ObjectId if not provided in the DTO
+    // Use validated config ID if provided, otherwise create a placeholder reference
     const signingBonusRecord = await this.employeeSigningBonusModel.create({
       employeeId: onboarding.employeeId,
-      signingBonusId: dto.signingBonusConfigId 
-        ? new Types.ObjectId(dto.signingBonusConfigId)
+      signingBonusId: signingBonusConfig 
+        ? signingBonusConfig._id
         : new Types.ObjectId(), // Placeholder if no config reference
       givenAmount: bonusAmount,
       paymentDate: scheduledPaymentDate,
