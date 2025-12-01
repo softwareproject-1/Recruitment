@@ -12,6 +12,10 @@ import { AssessmentResult, AssessmentResultDocument } from '../models/assessment
 import { Referral, ReferralDocument } from '../models/referral.schema';
 import { Offer, OfferDocument } from '../models/offer.schema';
 import { Contract, ContractDocument } from '../models/contract.schema';
+import { EmployeeProfile } from '../../employee-profile/models/employee-profile.schema';
+import { ShiftAssignment } from '../../time-management/models/shift-assignment.schema';
+import { Shift } from '../../time-management/models/shift.schema';
+import { NotificationLog, NotificationLogDocument } from '../../time-management/models/notification-log.schema';
 
 // Enums
 import { ApplicationStage } from '../enums/application-stage.enum';
@@ -43,7 +47,6 @@ import {
 
 // Cross-team services (to be implemented by respective teams)
 import { OrganizationStructureService } from '../../organization-structure/organization-structure.service';
-import { TimeManagementService } from '../../time-management/time-management.service';
 
 // Internal services
 import { OnboardingService } from './onboarding.service';
@@ -79,8 +82,8 @@ export class RecruitmentService {
     @InjectModel(Referral.name) private referralModel: Model<ReferralDocument>,
     @InjectModel(Offer.name) private offerModel: Model<OfferDocument>,
     @InjectModel(Contract.name) private contractModel: Model<ContractDocument>,
+    @InjectModel(NotificationLog.name) private notificationLogModel: Model<NotificationLogDocument>,
     private readonly organizationStructureService: OrganizationStructureService,
-    private readonly timeManagementService: TimeManagementService,
     private readonly onboardingService: OnboardingService,
   ) {}
 
@@ -1201,8 +1204,12 @@ export class RecruitmentService {
     type: string,
     message: string,
   ): Promise<void> {
-    console.log(`[NOTIFICATION] To: ${candidateId}, Type: ${type}, Message: ${message}`);
-    // TODO: Call TimeManagementService.createNotificationLog when implemented
+    const notification = new this.notificationLogModel({
+      to: new Types.ObjectId(candidateId),
+      type,
+      message,
+    });
+    await notification.save();
   }
 
   private async _checkInterviewerAvailability(
@@ -1222,7 +1229,69 @@ export class RecruitmentService {
     type: string,
     message: string,
   ): Promise<void> {
-    console.log(`[NOTIFICATION] To Approver: ${employeeId}, Type: ${type}, Message: ${message}`);
-    // TODO: Call TimeManagementService.createNotificationLog when implemented
+    const notification = new this.notificationLogModel({
+      to: new Types.ObjectId(employeeId),
+      type,
+      message,
+    });
+    await notification.save();
+  }
+}
+
+@Injectable()
+export class InterviewStatusService {
+  constructor(
+    @InjectModel(EmployeeProfile.name)
+    private employeeModel: Model<EmployeeProfile>,
+
+    @InjectModel(ShiftAssignment.name)
+    private shiftAssignmentModel: Model<ShiftAssignment>,
+
+    @InjectModel(Shift.name)
+    private shiftModel: Model<Shift>,
+
+    @InjectModel(Interview.name)
+    private interviewModel: Model<Interview>,
+  ) {}
+
+  async getInterviewerStatus(employeeId: string) {
+    const id = new Types.ObjectId(employeeId);
+
+    const employee = await this.employeeModel.findById(id);
+    if (!employee) throw new NotFoundException('Employee not found');
+
+    const shiftAssignment = await this.shiftAssignmentModel
+      .findOne({
+        employeeId: id,
+        $or: [
+          { endDate: null },
+          { endDate: { $gte: new Date() } }
+        ]
+      })
+      .populate('shiftId'); // EXACT FIELD NAME
+
+    let shift: { _id: any; name: any; startTime: any; endTime: any } | null = null;
+    if (shiftAssignment?.shiftId) {
+      const s = shiftAssignment.shiftId as any;
+      shift = {
+        _id: s._id,
+        name: s.name,
+        startTime: s.startTime,
+        endTime: s.endTime
+      };
+    }
+
+    const scheduledInterviews = await this.interviewModel
+      .find({
+        panel: id,
+        status: InterviewStatus.SCHEDULED
+      });
+
+    return {
+      employee,
+      shiftAssignment,
+      shift,
+      scheduledInterviews
+    };
   }
 }

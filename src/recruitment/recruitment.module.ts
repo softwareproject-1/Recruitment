@@ -20,6 +20,11 @@ import { TerminationRequest, TerminationRequestSchema } from './models/terminati
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
 import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
 
+import { EmployeeProfile, EmployeeProfileSchema } from '../employee-profile/models/employee-profile.schema';
+import {ShiftAssignment, ShiftAssignmentSchema} from '../time-management/models/shift-assignment.schema';
+import { Shift, ShiftSchema} from '../time-management/models/shift.schema';
+import { NotificationLog, NotificationLogSchema } from '../time-management/models/notification-log.schema';
+
 // --- Subsystem Modules (Dependencies) ---
 // These are required because Recruitment interacts with Employee Profile, Org Structure,
 // Payroll, Leaves, Performance, and Time Management as per the requirements.
@@ -47,6 +52,11 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
       { name: Onboarding.name, schema: OnboardingSchema },
+      { name: EmployeeProfile.name, schema: EmployeeProfileSchema },
+      { name: ShiftAssignment.name, schema: ShiftAssignmentSchema },
+      { name: Shift.name, schema: ShiftSchema },
+      { name: Interview.name, schema: InterviewSchema },
+      { name: NotificationLog.name, schema: NotificationLogSchema }
     ]),
 
     // 2. Import External Modules so their Services can be injected
@@ -57,7 +67,7 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
     TimeManagementModule,        // For checking interviewer availability
     PayrollExecutionModule,      // For triggering payroll (signing bonus, final settlement)
   ],
-  controllers: [RecruitmentController, OnboardingController],
+  controllers: [RecruitmentController, OnboardingController,],
   providers: [RecruitmentService, OnboardingService],
   exports: [RecruitmentService, OnboardingService],
 })
