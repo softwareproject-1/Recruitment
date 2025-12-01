@@ -5,6 +5,7 @@ import { OnboardingController } from './controllers/onboarding.controller';
 import { RecruitmentService } from './services/recruitment.service';
 import { OnboardingService } from './services/onboarding.service';
 import { NotificationService } from './services/notification.service';
+import { ITProvisioningService } from './services/it-provisioning.service';
 
 // --- Recruitment Models ---
 import { JobTemplate, JobTemplateSchema } from './models/job-template.schema';
@@ -66,7 +67,7 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
     PayrollExecutionModule,      // For triggering payroll (signing bonus, final settlement)
   ],
   controllers: [RecruitmentController, OnboardingController],
-  providers: [RecruitmentService, OnboardingService, NotificationService],
+  providers: [RecruitmentService, OnboardingService, NotificationService, ITProvisioningService],
   exports: [RecruitmentService, OnboardingService],
 })
 export class RecruitmentModule {}

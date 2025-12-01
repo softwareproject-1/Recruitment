@@ -2,80 +2,70 @@
  * OnboardingController
  * 
  * HTTP endpoints for onboarding operations including:
- * - REC-029: Pre-boarding task triggering
  * - ONB-001: Checklist template management
  * - ONB-002: Contract access and employee profile creation
  * - ONB-004: New hire onboarding tracker
  * - ONB-005: Reminders and notifications
  * - ONB-007: Compliance document management
+ * - ONB-009: System access provisioning
+ * - ONB-012: Equipment, desk, and access card reservation
+ * - ONB-013: Automated account provisioning and revocation
+ * - ONB-018: Payroll initiation
+ * - ONB-019: Signing bonus processing
  * - Unnamed: Candidate document uploads
  */
 
-import { Controller, Get, Post, Put, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query } from '@nestjs/common';
 import { OnboardingService } from '../services/onboarding.service';
 import {
-  TriggerPreboardingDto,
-  PreboardingStatusDto,
+  // ONB-001
   CreateChecklistTemplateDto,
   ChecklistTemplateDto,
+  // ONB-002
   SignedContractDetailsDto,
   CreateEmployeeFromContractDto,
   EmployeeProfileCreatedDto,
+  // ONB-004
   OnboardingTrackerDto,
+  OnboardingTaskDto,
   UpdateTaskStatusDto,
   CompleteTaskDto,
+  // ONB-007
   UploadDocumentDto,
   DocumentRecordDto,
   VerifyDocumentDto,
   ComplianceStatusDto,
+  // Unnamed story
   UploadSignedContractDto,
   UploadOnboardingFormDto,
   SignedContractUploadResultDto,
   FormUploadResultDto,
-  OnboardingTaskDto,
+  // ONB-009
+  ProvisionAccessDto,
+  ProvisioningStatusDto,
+  ProvisioningResultDto,
+  // ONB-012
+  ReserveEquipmentDto,
+  ReserveDeskDto,
+  ReserveAccessCardDto,
+  ReservationResultDto,
+  AllReservationsDto,
+  // ONB-013
+  ScheduleProvisioningDto,
+  ScheduleRevocationDto,
+  CancelOnboardingDto,
+  CancelOnboardingResultDto,
+  // ONB-018
+  InitiatePayrollDto,
+  PayrollInitiationResultDto,
+  // ONB-019
+  ProcessSigningBonusDto,
+  SigningBonusResultDto,
 } from '../dto/onboarding.dto';
 
 @Controller('onboarding')
 export class OnboardingController {
   constructor(private readonly onboardingService: OnboardingService) {}
-
-  // ============================================================================
-  // REC-029: PRE-BOARDING ENDPOINTS
-  // As a HR Employee, I want to trigger pre-boarding tasks after offer acceptance
-  // ============================================================================
-
-  /**
-   * POST /onboarding/preboarding/trigger
-   * 
-   * Trigger pre-boarding process after offer acceptance.
-   * Creates Contract and Onboarding records with default tasks.
-   * 
-   * BR 26(c): Trigger onboarding after candidate acceptance
-   * 
-   * @param dto - Pre-boarding trigger data
-   * @returns PreboardingStatusDto - Status of the pre-boarding process
-   */
-  @Post('preboarding/trigger')
-  async triggerPreboarding(
-    @Body() dto: TriggerPreboardingDto,
-  ): Promise<PreboardingStatusDto> {
-    return this.onboardingService.triggerPreboarding(dto);
-  }
-
-  /**
-   * GET /onboarding/preboarding/:offerId
-   * 
-   * Get pre-boarding status for an offer.
-   * 
-   * @param offerId - The offer ID
-   * @returns PreboardingStatusDto - Pre-boarding status
-   */
-  @Get('preboarding/:offerId')
-  async getPreboardingStatus(
-    @Param('offerId') offerId: string,
-  ): Promise<PreboardingStatusDto> {
-    return this.onboardingService.getPreboardingStatus(offerId);
-  }
 
   // ============================================================================
   // ONB-001: CHECKLIST TEMPLATE ENDPOINTS
@@ -179,11 +169,11 @@ export class OnboardingController {
    * @returns EmployeeProfileCreatedDto - Result of creation
    */
   @Post('contracts/:contractId/create-employee')
-  async createEmployeeProfileFromContract(
+  async createEmployeeFromContract(
     @Param('contractId') contractId: string,
     @Body() dto: Omit<CreateEmployeeFromContractDto, 'contractId'>,
   ): Promise<EmployeeProfileCreatedDto> {
-    return this.onboardingService.createEmployeeProfileFromContract({
+    return this.onboardingService.createEmployeeFromContract({
       ...dto,
       contractId,
     });
@@ -206,10 +196,10 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto | null - Tracker or null if not found
    */
   @Get('tracker/employee/:employeeId')
-  async getOnboardingTracker(
+  async getOnboardingTrackerByEmployee(
     @Param('employeeId') employeeId: string,
-  ): Promise<OnboardingTrackerDto | null> {
-    return this.onboardingService.getOnboardingTracker(employeeId);
+  ): Promise<OnboardingTrackerDto> {
+    return this.onboardingService.getOnboardingTrackerByEmployee(employeeId);
   }
 
   /**
@@ -221,10 +211,10 @@ export class OnboardingController {
    * @returns OnboardingTrackerDto - The tracker
    */
   @Get('tracker/:onboardingId')
-  async getOnboardingTrackerById(
+  async getOnboardingTracker(
     @Param('onboardingId') onboardingId: string,
   ): Promise<OnboardingTrackerDto> {
-    return this.onboardingService.getOnboardingTrackerById(onboardingId);
+    return this.onboardingService.getOnboardingTracker(onboardingId);
   }
 
   /**
@@ -253,12 +243,13 @@ export class OnboardingController {
   async updateTaskStatus(
     @Param('onboardingId') onboardingId: string,
     @Param('taskIndex') taskIndex: string,
-    @Body() dto: Omit<UpdateTaskStatusDto, 'taskIndex'>,
+    @Body() dto: UpdateTaskStatusDto,
   ): Promise<OnboardingTrackerDto> {
-    return this.onboardingService.updateTaskStatus(onboardingId, {
-      ...dto,
-      taskIndex: parseInt(taskIndex, 10),
-    });
+    return this.onboardingService.updateTaskStatus(
+      onboardingId,
+      parseInt(taskIndex, 10),
+      dto,
+    );
   }
 
   /**
@@ -275,12 +266,13 @@ export class OnboardingController {
   async completeTask(
     @Param('onboardingId') onboardingId: string,
     @Param('taskIndex') taskIndex: string,
-    @Body() dto: Omit<CompleteTaskDto, 'taskIndex'>,
+    @Body() dto: CompleteTaskDto,
   ): Promise<OnboardingTrackerDto> {
-    return this.onboardingService.completeTask(onboardingId, {
-      ...dto,
-      taskIndex: parseInt(taskIndex, 10),
-    });
+    return this.onboardingService.completeTask(
+      onboardingId,
+      parseInt(taskIndex, 10),
+      dto,
+    );
   }
 
   // ============================================================================
@@ -302,7 +294,7 @@ export class OnboardingController {
   async sendTaskReminder(
     @Param('onboardingId') onboardingId: string,
     @Param('taskIndex') taskIndex: string,
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<{ sent: boolean; message: string }> {
     return this.onboardingService.sendTaskReminder(
       onboardingId,
       parseInt(taskIndex, 10),
@@ -310,18 +302,23 @@ export class OnboardingController {
   }
 
   /**
-   * GET /onboarding/:onboardingId/overdue-tasks
+   * GET /onboarding/overdue-tasks
    * 
-   * Get all overdue tasks for an onboarding.
+   * Get all overdue tasks across all onboardings.
    * 
-   * @param onboardingId - The onboarding ID
-   * @returns OnboardingTaskDto[] - Overdue tasks
+   * @returns Overdue task information
    */
-  @Get(':onboardingId/overdue-tasks')
-  async getOverdueTasks(
-    @Param('onboardingId') onboardingId: string,
-  ): Promise<OnboardingTaskDto[]> {
-    return this.onboardingService.getOverdueTasks(onboardingId);
+  @Get('overdue-tasks')
+  async getOverdueTasks(): Promise<{
+    onboardingId: string;
+    employeeId: string;
+    taskIndex: number;
+    taskName: string;
+    department: string;
+    deadline: Date;
+    daysOverdue: number;
+  }[]> {
+    return this.onboardingService.getOverdueTasks();
   }
 
   /**
@@ -333,11 +330,11 @@ export class OnboardingController {
    * @returns Bulk reminder results
    */
   @Post('reminders/send-bulk')
-  async sendBulkOverdueReminders(): Promise<{
-    totalSent: number;
-    onboardingsProcessed: number;
+  async sendBulkReminders(): Promise<{
+    remindersSent: number;
+    tasksReminded: { onboardingId: string; taskIndex: number; taskName: string }[];
   }> {
-    return this.onboardingService.sendBulkOverdueReminders();
+    return this.onboardingService.sendBulkReminders();
   }
 
   // ============================================================================
@@ -373,45 +370,25 @@ export class OnboardingController {
   @Post('documents/:documentId/verify')
   async verifyDocument(
     @Param('documentId') documentId: string,
-    @Body() dto: Omit<VerifyDocumentDto, 'documentId'>,
+    @Body() dto: VerifyDocumentDto,
   ): Promise<DocumentRecordDto> {
-    return this.onboardingService.verifyDocument({
-      ...dto,
-      documentId,
-    });
+    return this.onboardingService.verifyDocument(documentId, dto);
   }
 
   /**
-   * GET /onboarding/compliance/:personId
+   * GET /onboarding/compliance/:onboardingId
    * 
-   * Get compliance status for a person.
+   * Get compliance status for an onboarding.
    * Shows which required documents are uploaded and verified.
    * 
-   * @param personId - The person ID (candidate or employee)
-   * @param onboardingId - Optional onboarding ID
+   * @param onboardingId - The onboarding ID
    * @returns ComplianceStatusDto - Compliance status
    */
-  @Get('compliance/:personId')
+  @Get('compliance/:onboardingId')
   async getComplianceStatus(
-    @Param('personId') personId: string,
-    @Query('onboardingId') onboardingId?: string,
+    @Param('onboardingId') onboardingId: string,
   ): Promise<ComplianceStatusDto> {
-    return this.onboardingService.getComplianceStatus(personId, onboardingId);
-  }
-
-  /**
-   * GET /onboarding/documents/person/:personId
-   * 
-   * Get all documents for a person.
-   * 
-   * @param personId - The person ID
-   * @returns DocumentRecordDto[] - All documents
-   */
-  @Get('documents/person/:personId')
-  async getDocumentsForPerson(
-    @Param('personId') personId: string,
-  ): Promise<DocumentRecordDto[]> {
-    return this.onboardingService.getDocumentsForPerson(personId);
+    return this.onboardingService.getComplianceStatus(onboardingId);
   }
 
   // ============================================================================
@@ -456,6 +433,251 @@ export class OnboardingController {
     @Body() dto: Omit<UploadOnboardingFormDto, 'onboardingId'>,
   ): Promise<FormUploadResultDto> {
     return this.onboardingService.uploadOnboardingForm({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  // ============================================================================
+  // ONB-009: SYSTEM ACCESS PROVISIONING ENDPOINTS
+  // As a System Admin, I want to provision system access (payroll, email,
+  // internal systems), so that the employee can work.
+  // BR 9(b): Auto onboarding tasks for IT (email, laptop, system access)
+  // ============================================================================
+
+  /**
+   * POST /onboarding/:onboardingId/provision-access
+   * 
+   * Request system access provisioning for a new hire.
+   * Creates IT provisioning tasks.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Provisioning request data
+   * @returns ProvisioningResultDto - Result of provisioning request
+   */
+  @Post(':onboardingId/provision-access')
+  async provisionSystemAccess(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<ProvisionAccessDto, 'onboardingId'>,
+  ): Promise<ProvisioningResultDto> {
+    return this.onboardingService.provisionSystemAccess({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  /**
+   * GET /onboarding/:onboardingId/provisioning-status
+   * 
+   * Get provisioning status for an onboarding.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @returns ProvisioningStatusDto - Current provisioning status
+   */
+  @Get(':onboardingId/provisioning-status')
+  async getProvisioningStatus(
+    @Param('onboardingId') onboardingId: string,
+  ): Promise<ProvisioningStatusDto> {
+    return this.onboardingService.getProvisioningStatus(onboardingId);
+  }
+
+  // ============================================================================
+  // ONB-012: EQUIPMENT, DESK, ACCESS CARD RESERVATION ENDPOINTS
+  // As a HR Employee, I want to reserve and track equipment, desk and access
+  // cards for new hires, so resources are ready on Day 1.
+  // BR 9(c): Auto onboarding tasks for Admin (workspace, ID badge)
+  // ============================================================================
+
+  /**
+   * POST /onboarding/:onboardingId/reserve-equipment
+   * 
+   * Reserve equipment for a new hire.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Equipment reservation data
+   * @returns ReservationResultDto - Reservation result
+   */
+  @Post(':onboardingId/reserve-equipment')
+  async reserveEquipment(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<ReserveEquipmentDto, 'onboardingId'>,
+  ): Promise<ReservationResultDto> {
+    return this.onboardingService.reserveEquipment({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  /**
+   * POST /onboarding/:onboardingId/reserve-desk
+   * 
+   * Reserve a desk/workspace for a new hire.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Desk reservation data
+   * @returns ReservationResultDto - Reservation result
+   */
+  @Post(':onboardingId/reserve-desk')
+  async reserveDesk(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<ReserveDeskDto, 'onboardingId'>,
+  ): Promise<ReservationResultDto> {
+    return this.onboardingService.reserveDesk({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  /**
+   * POST /onboarding/:onboardingId/reserve-access-card
+   * 
+   * Reserve an access card for a new hire.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Access card reservation data
+   * @returns ReservationResultDto - Reservation result
+   */
+  @Post(':onboardingId/reserve-access-card')
+  async reserveAccessCard(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<ReserveAccessCardDto, 'onboardingId'>,
+  ): Promise<ReservationResultDto> {
+    return this.onboardingService.reserveAccessCard({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  /**
+   * GET /onboarding/:onboardingId/reservations
+   * 
+   * Get all resource reservations for an onboarding.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @returns AllReservationsDto - All reservations
+   */
+  @Get(':onboardingId/reservations')
+  async getResourceReservations(
+    @Param('onboardingId') onboardingId: string,
+  ): Promise<AllReservationsDto> {
+    return this.onboardingService.getResourceReservations(onboardingId);
+  }
+
+  // ============================================================================
+  // ONB-013: AUTOMATED ACCOUNT PROVISIONING ENDPOINTS
+  // As a HR Manager, I want automated account provisioning (SSO/email/tools)
+  // on start date and scheduled revocation on exit.
+  // BR 9(b): IT provisioning is automated
+  // BR 20: Support onboarding cancellation/termination for "no show"
+  // ============================================================================
+
+  /**
+   * POST /onboarding/:onboardingId/schedule-provisioning
+   * 
+   * Schedule automated account provisioning for start date.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Scheduling data
+   * @returns Scheduling result
+   */
+  @Post(':onboardingId/schedule-provisioning')
+  async scheduleProvisioning(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<ScheduleProvisioningDto, 'onboardingId'>,
+  ): Promise<{ scheduled: boolean; scheduledFor: Date; systems: string[]; taskId: string }> {
+    return this.onboardingService.scheduleProvisioning({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  /**
+   * POST /onboarding/schedule-revocation
+   * 
+   * Schedule account revocation for exit date.
+   * 
+   * @param dto - Revocation scheduling data
+   * @returns Scheduling result
+   */
+  @Post('schedule-revocation')
+  async scheduleRevocation(
+    @Body() dto: ScheduleRevocationDto,
+  ): Promise<{ scheduled: boolean; scheduledFor: Date; taskId: string }> {
+    return this.onboardingService.scheduleRevocation(dto);
+  }
+
+  /**
+   * DELETE /onboarding/:onboardingId
+   * 
+   * Cancel an onboarding (no-show or other reasons).
+   * Revokes all pending provisioning and reservations.
+   * 
+   * BR 20: Allow onboarding cancellation/termination for "no show"
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Cancellation data
+   * @returns CancelOnboardingResultDto - Cancellation result
+   */
+  @Delete(':onboardingId')
+  async cancelOnboarding(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<CancelOnboardingDto, 'onboardingId'>,
+  ): Promise<CancelOnboardingResultDto> {
+    return this.onboardingService.cancelOnboarding({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  // ============================================================================
+  // ONB-018: PAYROLL INITIATION ENDPOINTS
+  // As a HR Manager, I want the system to automatically handle payroll
+  // initiation based on the contract signing day for the current payroll cycle.
+  // BR 9(a): Auto onboarding tasks for HR (payroll & benefits creation)
+  // ============================================================================
+
+  /**
+   * POST /onboarding/:onboardingId/initiate-payroll
+   * 
+   * Initiate payroll for a new hire based on contract.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Payroll initiation data
+   * @returns PayrollInitiationResultDto - Initiation result
+   */
+  @Post(':onboardingId/initiate-payroll')
+  async initiatePayroll(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<InitiatePayrollDto, 'onboardingId'>,
+  ): Promise<PayrollInitiationResultDto> {
+    return this.onboardingService.initiatePayroll({
+      ...dto,
+      onboardingId,
+    });
+  }
+
+  // ============================================================================
+  // ONB-019: SIGNING BONUS PROCESSING ENDPOINTS
+  // As a HR Manager, I want the system to automatically process signing
+  // bonuses based on contract after a new hire is signed.
+  // BR 9(a): Related to payroll processing
+  // ============================================================================
+
+  /**
+   * POST /onboarding/:onboardingId/process-signing-bonus
+   * 
+   * Process signing bonus for a new hire.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @param dto - Signing bonus processing data
+   * @returns SigningBonusResultDto - Processing result
+   */
+  @Post(':onboardingId/process-signing-bonus')
+  async processSigningBonus(
+    @Param('onboardingId') onboardingId: string,
+    @Body() dto: Omit<ProcessSigningBonusDto, 'onboardingId'>,
+  ): Promise<SigningBonusResultDto> {
+    return this.onboardingService.processSigningBonus({
       ...dto,
       onboardingId,
     });

@@ -1,90 +1,20 @@
 /**
  * DTOs for Onboarding User Stories
  * 
- * REC-029: Trigger pre-boarding tasks after offer acceptance
  * ONB-001: Create onboarding task checklists
  * ONB-002: Access signed contract to create employee profile
  * ONB-004: New hire onboarding tracker view
  * ONB-005: Reminders and notifications
  * ONB-007: Upload compliance documents
+ * ONB-009: System access provisioning
+ * ONB-012: Equipment, desk, and access card reservation
+ * ONB-013: Automated account provisioning and revocation
+ * ONB-018: Payroll initiation based on contract signing
+ * ONB-019: Signing bonus processing
  * Unnamed: Candidate uploads signed contract/forms
  */
 
 import { OnboardingTaskStatus } from '../enums/onboarding-task-status.enum';
-
-// ============================================================================
-// REC-029: PRE-BOARDING DTOs
-// ============================================================================
-
-/**
- * DTO for triggering pre-boarding tasks
- */
-export class TriggerPreboardingDto {
-  /**
-   * The offer ID that was accepted
-   */
-  offerId: string;
-
-  /**
-   * Expected start date for the new hire
-   */
-  expectedStartDate?: Date;
-
-  /**
-   * Department ID for department-specific tasks
-   */
-  departmentId?: string;
-
-  /**
-   * Position ID for position-specific tasks
-   */
-  positionId?: string;
-}
-
-/**
- * DTO representing pre-boarding status
- */
-export class PreboardingStatusDto {
-  /**
-   * The offer ID
-   */
-  offerId: string;
-
-  /**
-   * Contract ID if created
-   */
-  contractId?: string;
-
-  /**
-   * Onboarding ID if created
-   */
-  onboardingId?: string;
-
-  /**
-   * Candidate ID
-   */
-  candidateId: string;
-
-  /**
-   * Pre-boarding phase
-   */
-  phase: 'NOT_STARTED' | 'CONTRACT_PENDING' | 'CONTRACT_SIGNED' | 'ONBOARDING_STARTED' | 'COMPLETED';
-
-  /**
-   * Pre-boarding tasks status
-   */
-  tasks: OnboardingTaskDto[];
-
-  /**
-   * Expected start date
-   */
-  expectedStartDate?: Date;
-
-  /**
-   * Days until start date
-   */
-  daysUntilStart?: number;
-}
 
 // ============================================================================
 // ONB-001: CHECKLIST TEMPLATE DTOs
@@ -250,47 +180,37 @@ export class SignedContractDetailsDto {
   acceptanceDate?: Date;
 
   /**
-   * Employee signed at
+   * Employee signature date
    */
   employeeSignedAt?: Date;
 
   /**
-   * Employer signed at
+   * Employer signature date
    */
   employerSignedAt?: Date;
-
-  /**
-   * Contract document ID
-   */
-  documentId?: string;
 
   /**
    * Whether fully signed
    */
   isFullySigned: boolean;
+
+  /**
+   * Contract document ID if uploaded
+   */
+  contractDocumentId?: string;
 }
 
 /**
- * DTO for creating employee profile from contract
+ * DTO for creating employee from contract
  */
 export class CreateEmployeeFromContractDto {
   /**
-   * Contract ID to use
+   * Contract ID
    */
   contractId: string;
 
   /**
-   * Employee number to assign
-   */
-  employeeNumber: string;
-
-  /**
-   * Work email to assign
-   */
-  workEmail?: string;
-
-  /**
-   * Start date (date of hire)
+   * Start date
    */
   startDate: Date;
 
@@ -399,7 +319,7 @@ export class OnboardingTaskDto {
   completedAt?: Date;
 
   /**
-   * Associated document ID
+   * Document ID if a document is attached
    */
   documentId?: string;
 
@@ -409,7 +329,7 @@ export class OnboardingTaskDto {
   notes?: string;
 
   /**
-   * Whether task is overdue
+   * Is overdue
    */
   isOverdue: boolean;
 
@@ -420,7 +340,7 @@ export class OnboardingTaskDto {
 }
 
 /**
- * DTO for onboarding tracker view
+ * DTO for the onboarding tracker view
  */
 export class OnboardingTrackerDto {
   /**
@@ -439,19 +359,9 @@ export class OnboardingTrackerDto {
   contractId: string;
 
   /**
-   * Overall completion status
+   * Employee/Candidate name
    */
-  completed: boolean;
-
-  /**
-   * Completed at
-   */
-  completedAt?: Date;
-
-  /**
-   * When onboarding was created
-   */
-  createdAt: Date;
+  employeeName?: string;
 
   /**
    * All tasks
@@ -459,120 +369,176 @@ export class OnboardingTrackerDto {
   tasks: OnboardingTaskDto[];
 
   /**
-   * Progress summary
+   * Overall progress percentage
    */
-  progress: {
-    total: number;
-    completed: number;
-    inProgress: number;
-    pending: number;
-    overdue: number;
-    percentComplete: number;
-  };
+  progressPercentage: number;
 
   /**
-   * Next task to complete
+   * Count of completed tasks
    */
-  nextTask?: OnboardingTaskDto;
+  completedTasks: number;
 
   /**
-   * Overdue tasks
+   * Total tasks
    */
-  overdueTasks: OnboardingTaskDto[];
+  totalTasks: number;
+
+  /**
+   * Count of overdue tasks
+   */
+  overdueTasks: number;
+
+  /**
+   * Whether fully completed
+   */
+  completed: boolean;
+
+  /**
+   * Completion date if completed
+   */
+  completedAt?: Date;
 }
 
 /**
- * DTO for updating a task's status
+ * DTO for updating task status
  */
 export class UpdateTaskStatusDto {
-  /**
-   * Task index
-   */
-  taskIndex: number;
-
   /**
    * New status
    */
   status: OnboardingTaskStatus;
 
   /**
-   * Notes to add
+   * Notes
+   */
+  notes?: string;
+}
+
+/**
+ * DTO for completing a task
+ */
+export class CompleteTaskDto {
+  /**
+   * Notes on completion
    */
   notes?: string;
 
   /**
-   * Document ID if completing with document
+   * Document ID if a document was uploaded
    */
   documentId?: string;
 }
 
+// ============================================================================
+// ONB-005: REMINDERS AND NOTIFICATIONS DTOs
+// ============================================================================
+
 /**
- * DTO for marking task complete
+ * DTO for sending a task reminder
  */
-export class CompleteTaskDto {
+export class SendReminderDto {
+  /**
+   * Custom message
+   */
+  message?: string;
+}
+
+/**
+ * DTO for overdue task information
+ */
+export class OverdueTaskDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Employee ID
+   */
+  employeeId: string;
+
   /**
    * Task index
    */
   taskIndex: number;
 
   /**
-   * Document ID if required
+   * Task name
    */
-  documentId?: string;
+  taskName: string;
 
   /**
-   * Completion notes
+   * Department
    */
-  notes?: string;
+  department: string;
+
+  /**
+   * Deadline
+   */
+  deadline: Date;
+
+  /**
+   * Days overdue
+   */
+  daysOverdue: number;
+}
+
+/**
+ * DTO for bulk reminder result
+ */
+export class BulkReminderResultDto {
+  /**
+   * Number of reminders sent
+   */
+  remindersSent: number;
+
+  /**
+   * Tasks that were reminded
+   */
+  tasksReminded: { onboardingId: string; taskIndex: number; taskName: string }[];
 }
 
 // ============================================================================
-// ONB-007 & UNNAMED: DOCUMENT UPLOAD DTOs
+// ONB-007: COMPLIANCE DOCUMENTS DTOs
 // ============================================================================
 
 /**
- * DTO for uploading a document
+ * DTO for uploading a compliance document
  */
 export class UploadDocumentDto {
   /**
-   * Owner ID (candidate or employee)
+   * Onboarding ID
    */
-  ownerId: string;
+  onboardingId: string;
 
   /**
-   * Document type - using existing enum values with workaround prefixes
-   * 'cv' | 'contract' | 'id' | 'certificate' | 'resignation'
+   * Document type
    */
-  documentType: string;
+  documentType: 'ID' | 'CONTRACT' | 'CERTIFICATION' | 'TAX_FORM' | 'OTHER';
 
   /**
-   * File path or URL where document is stored
+   * File path
    */
   filePath: string;
 
   /**
-   * Original filename
+   * Document name
    */
-  originalFilename?: string;
+  documentName: string;
 
   /**
-   * Description
+   * Expiry date if applicable
    */
-  description?: string;
+  expiryDate?: Date;
 
   /**
-   * Related entity (onboarding ID, contract ID, etc.)
+   * Task index if this is for a specific task
    */
-  relatedEntityId?: string;
-
-  /**
-   * Related entity type
-   */
-  relatedEntityType?: 'onboarding' | 'contract' | 'offer' | 'application';
+  taskIndex?: number;
 }
 
 /**
- * DTO representing an uploaded document
+ * DTO for a document record
  */
 export class DocumentRecordDto {
   /**
@@ -581,14 +547,14 @@ export class DocumentRecordDto {
   documentId: string;
 
   /**
-   * Owner ID
-   */
-  ownerId: string;
-
-  /**
    * Document type
    */
-  type: string;
+  documentType: string;
+
+  /**
+   * Document name
+   */
+  documentName: string;
 
   /**
    * File path
@@ -601,9 +567,9 @@ export class DocumentRecordDto {
   uploadedAt: Date;
 
   /**
-   * Verification status (parsed from path metadata)
+   * Verification status
    */
-  verificationStatus?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
 
   /**
    * Verified by
@@ -614,17 +580,22 @@ export class DocumentRecordDto {
    * Verified at
    */
   verifiedAt?: Date;
+
+  /**
+   * Rejection reason
+   */
+  rejectionReason?: string;
+
+  /**
+   * Expiry date
+   */
+  expiryDate?: Date;
 }
 
 /**
  * DTO for verifying a document
  */
 export class VerifyDocumentDto {
-  /**
-   * Document ID
-   */
-  documentId: string;
-
   /**
    * Verification decision
    */
@@ -633,7 +604,7 @@ export class VerifyDocumentDto {
   /**
    * Verifier ID
    */
-  verifierId: string;
+  verifiedBy: string;
 
   /**
    * Rejection reason if rejected
@@ -642,46 +613,53 @@ export class VerifyDocumentDto {
 }
 
 /**
- * DTO for compliance document status
+ * DTO for compliance status
  */
 export class ComplianceStatusDto {
   /**
-   * Employee/Candidate ID
+   * Onboarding ID
    */
-  personId: string;
+  onboardingId: string;
 
   /**
-   * Onboarding ID if applicable
+   * All documents
    */
-  onboardingId?: string;
+  documents: DocumentRecordDto[];
 
   /**
-   * List of required documents
+   * Required document types
    */
-  requiredDocuments: {
-    type: string;
-    name: string;
-    required: boolean;
-    uploaded: boolean;
-    verified: boolean;
-    documentId?: string;
-  }[];
+  requiredDocuments: string[];
 
   /**
-   * Overall compliance status
+   * Missing documents
    */
-  isCompliant: boolean;
-
-  /**
-   * Missing documents count
-   */
-  missingCount: number;
+  missingDocuments: string[];
 
   /**
    * Pending verification count
    */
-  pendingVerificationCount: number;
+  pendingVerification: number;
+
+  /**
+   * Verified count
+   */
+  verified: number;
+
+  /**
+   * Rejected count
+   */
+  rejected: number;
+
+  /**
+   * Is compliant
+   */
+  isCompliant: boolean;
 }
+
+// ============================================================================
+// UNNAMED STORY: CANDIDATE UPLOADS DTOs
+// ============================================================================
 
 /**
  * DTO for uploading signed contract (Unnamed Story)
@@ -691,11 +669,6 @@ export class UploadSignedContractDto {
    * Contract ID
    */
   contractId: string;
-
-  /**
-   * Candidate ID
-   */
-  candidateId: string;
 
   /**
    * File path to the signed contract
@@ -786,6 +759,622 @@ export class FormUploadResultDto {
    * Task updated if applicable
    */
   taskUpdated: boolean;
+
+  /**
+   * Message
+   */
+  message: string;
+}
+
+// ============================================================================
+// ONB-009: SYSTEM ACCESS PROVISIONING DTOs
+// As a System Admin, I want to provision system access (payroll, email, 
+// internal systems), so that the employee can work.
+// BR 9(b): Auto onboarding tasks for IT (email, laptop, system access)
+// ============================================================================
+
+/**
+ * DTO for requesting system access provisioning
+ */
+export class ProvisionAccessDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Systems to provision
+   */
+  systems: ('email' | 'payroll' | 'internal_systems' | 'vpn' | 'erp')[];
+
+  /**
+   * Scheduled start date (when access should be active)
+   */
+  startDate: Date;
+
+  /**
+   * Requested by (admin ID)
+   */
+  requestedBy: string;
+
+  /**
+   * Priority
+   */
+  priority?: 'normal' | 'high' | 'urgent';
+}
+
+/**
+ * DTO for single system provisioning status
+ */
+export class SystemProvisioningStatusDto {
+  /**
+   * System name
+   */
+  system: string;
+
+  /**
+   * Status
+   */
+  status: 'not_started' | 'pending' | 'provisioned' | 'failed' | 'revoked';
+
+  /**
+   * Provisioned at
+   */
+  provisionedAt?: Date;
+
+  /**
+   * Error message if failed
+   */
+  errorMessage?: string;
+
+  /**
+   * Additional details
+   */
+  details?: Record<string, any>;
+}
+
+/**
+ * DTO for overall provisioning status
+ */
+export class ProvisioningStatusDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Employee ID
+   */
+  employeeId: string;
+
+  /**
+   * Overall status
+   */
+  overallStatus: 'not_started' | 'in_progress' | 'completed' | 'failed';
+
+  /**
+   * Individual system statuses
+   */
+  systems: SystemProvisioningStatusDto[];
+
+  /**
+   * Requested at
+   */
+  requestedAt?: Date;
+
+  /**
+   * Completed at
+   */
+  completedAt?: Date;
+}
+
+/**
+ * Result DTO for provisioning request
+ */
+export class ProvisioningResultDto {
+  /**
+   * Success
+   */
+  success: boolean;
+
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Task IDs created
+   */
+  taskIds: string[];
+
+  /**
+   * Systems being provisioned
+   */
+  systems: string[];
+
+  /**
+   * Message
+   */
+  message: string;
+}
+
+// ============================================================================
+// ONB-012: EQUIPMENT, DESK, AND ACCESS CARD RESERVATION DTOs
+// As a HR Employee, I want to reserve and track equipment, desk and access
+// cards for new hires, so resources are ready on Day 1.
+// BR 9(c): Auto onboarding tasks for Admin (workspace, ID badge)
+// ============================================================================
+
+/**
+ * DTO for reserving equipment
+ */
+export class ReserveEquipmentDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Equipment type
+   */
+  equipmentType: 'laptop' | 'desktop' | 'phone' | 'headset' | 'monitor' | 'other';
+
+  /**
+   * Equipment specification/model
+   */
+  specification?: string;
+
+  /**
+   * Quantity
+   */
+  quantity: number;
+
+  /**
+   * Needed by date
+   */
+  neededByDate: Date;
+
+  /**
+   * Notes
+   */
+  notes?: string;
+}
+
+/**
+ * DTO for reserving a desk/workspace
+ */
+export class ReserveDeskDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Building/location
+   */
+  building?: string;
+
+  /**
+   * Floor
+   */
+  floor?: string;
+
+  /**
+   * Preferred area/zone
+   */
+  preferredArea?: string;
+
+  /**
+   * Special requirements
+   */
+  specialRequirements?: string;
+
+  /**
+   * Start date
+   */
+  startDate: Date;
+}
+
+/**
+ * DTO for reserving an access card
+ */
+export class ReserveAccessCardDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Card type
+   */
+  cardType: 'standard' | 'restricted' | 'executive';
+
+  /**
+   * Access zones
+   */
+  accessZones: string[];
+
+  /**
+   * Photo provided
+   */
+  photoProvided: boolean;
+
+  /**
+   * Needed by date
+   */
+  neededByDate: Date;
+}
+
+/**
+ * DTO for a resource reservation record
+ */
+export class ResourceReservationDto {
+  /**
+   * Reservation ID
+   */
+  reservationId: string;
+
+  /**
+   * Resource type
+   */
+  resourceType: 'equipment' | 'desk' | 'access_card';
+
+  /**
+   * Resource details
+   */
+  details: Record<string, any>;
+
+  /**
+   * Status
+   */
+  status: 'pending' | 'reserved' | 'ready' | 'assigned' | 'cancelled';
+
+  /**
+   * Reserved at
+   */
+  reservedAt: Date;
+
+  /**
+   * Ready at
+   */
+  readyAt?: Date;
+
+  /**
+   * Assigned at
+   */
+  assignedAt?: Date;
+
+  /**
+   * Notes
+   */
+  notes?: string;
+}
+
+/**
+ * Result DTO for resource reservation
+ */
+export class ReservationResultDto {
+  /**
+   * Success
+   */
+  success: boolean;
+
+  /**
+   * Reservation ID
+   */
+  reservationId: string;
+
+  /**
+   * Resource type
+   */
+  resourceType: string;
+
+  /**
+   * Message
+   */
+  message: string;
+
+  /**
+   * Estimated ready date
+   */
+  estimatedReadyDate?: Date;
+}
+
+/**
+ * DTO for all reservations for an onboarding
+ */
+export class AllReservationsDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Equipment reservations
+   */
+  equipment: ResourceReservationDto[];
+
+  /**
+   * Desk reservation
+   */
+  desk?: ResourceReservationDto;
+
+  /**
+   * Access card reservation
+   */
+  accessCard?: ResourceReservationDto;
+
+  /**
+   * Overall readiness
+   */
+  allReady: boolean;
+}
+
+// ============================================================================
+// ONB-013: AUTOMATED ACCOUNT PROVISIONING DTOs
+// As a HR Manager, I want automated account provisioning (SSO/email/tools)
+// on start date and scheduled revocation on exit.
+// BR 9(b): IT provisioning is automated
+// BR 20: Support onboarding cancellation/termination for "no show"
+// ============================================================================
+
+/**
+ * DTO for scheduling account provisioning
+ */
+export class ScheduleProvisioningDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Start date (when accounts should be active)
+   */
+  startDate: Date;
+
+  /**
+   * Systems to provision
+   */
+  systems: string[];
+
+  /**
+   * Auto-provision on start date
+   */
+  autoProvisionOnStartDate: boolean;
+}
+
+/**
+ * DTO for scheduling account revocation
+ */
+export class ScheduleRevocationDto {
+  /**
+   * Employee ID
+   */
+  employeeId: string;
+
+  /**
+   * Exit date
+   */
+  exitDate: Date;
+
+  /**
+   * Reason
+   */
+  reason: 'termination' | 'resignation' | 'no_show' | 'contract_cancelled';
+
+  /**
+   * Revoke immediately
+   */
+  revokeImmediately: boolean;
+}
+
+/**
+ * DTO for cancelling onboarding (no-show scenario)
+ */
+export class CancelOnboardingDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Reason for cancellation
+   */
+  reason: 'no_show' | 'candidate_withdrawal' | 'offer_rescinded' | 'other';
+
+  /**
+   * Additional notes
+   */
+  notes?: string;
+
+  /**
+   * Cancelled by (HR employee ID)
+   */
+  cancelledBy: string;
+}
+
+/**
+ * Result DTO for onboarding cancellation
+ */
+export class CancelOnboardingResultDto {
+  /**
+   * Success
+   */
+  success: boolean;
+
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Provisioning tasks cancelled
+   */
+  provisioningTasksCancelled: number;
+
+  /**
+   * Reservations cancelled
+   */
+  reservationsCancelled: number;
+
+  /**
+   * Message
+   */
+  message: string;
+}
+
+// ============================================================================
+// ONB-018: PAYROLL INITIATION DTOs
+// As a HR Manager, I want the system to automatically handle payroll
+// initiation based on the contract signing day for the current payroll cycle.
+// BR 9(a): Auto onboarding tasks for HR (payroll & benefits creation)
+// ============================================================================
+
+/**
+ * DTO for initiating payroll
+ */
+export class InitiatePayrollDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Contract ID
+   */
+  contractId: string;
+
+  /**
+   * Effective date (usually contract signing date or start date)
+   */
+  effectiveDate: Date;
+
+  /**
+   * Payroll cycle to start in
+   */
+  payrollCycle?: 'current' | 'next';
+
+  /**
+   * Pro-rate first salary
+   */
+  proRateFirstSalary: boolean;
+}
+
+/**
+ * Result DTO for payroll initiation
+ */
+export class PayrollInitiationResultDto {
+  /**
+   * Success
+   */
+  success: boolean;
+
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Payroll record ID created
+   */
+  payrollRecordId?: string;
+
+  /**
+   * Effective date
+   */
+  effectiveDate: Date;
+
+  /**
+   * First payroll cycle
+   */
+  firstPayrollCycle?: string;
+
+  /**
+   * Gross salary
+   */
+  grossSalary: number;
+
+  /**
+   * Pro-rated amount if applicable
+   */
+  proRatedAmount?: number;
+
+  /**
+   * Message
+   */
+  message: string;
+}
+
+// ============================================================================
+// ONB-019: SIGNING BONUS PROCESSING DTOs
+// As a HR Manager, I want the system to automatically process signing
+// bonuses based on contract after a new hire is signed.
+// BR 9(a): Related to payroll processing
+// ============================================================================
+
+/**
+ * DTO for processing signing bonus
+ */
+export class ProcessSigningBonusDto {
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Contract ID
+   */
+  contractId: string;
+
+  /**
+   * Override amount (if different from contract)
+   */
+  overrideAmount?: number;
+
+  /**
+   * Payment schedule
+   */
+  paymentSchedule: 'immediate' | 'first_payroll' | 'after_probation';
+
+  /**
+   * Notes
+   */
+  notes?: string;
+}
+
+/**
+ * Result DTO for signing bonus processing
+ */
+export class SigningBonusResultDto {
+  /**
+   * Success
+   */
+  success: boolean;
+
+  /**
+   * Onboarding ID
+   */
+  onboardingId: string;
+
+  /**
+   * Signing bonus record ID
+   */
+  signingBonusRecordId?: string;
+
+  /**
+   * Amount
+   */
+  amount: number;
+
+  /**
+   * Status
+   */
+  status: 'pending' | 'approved' | 'paid' | 'rejected';
+
+  /**
+   * Scheduled payment date
+   */
+  scheduledPaymentDate?: Date;
 
   /**
    * Message

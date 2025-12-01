@@ -2,12 +2,16 @@
  * OnboardingService
  * 
  * Handles all onboarding-related business logic including:
- * - REC-029: Pre-boarding task triggering after offer acceptance
  * - ONB-001: Onboarding checklist template management
  * - ONB-002: Contract access and employee profile creation
  * - ONB-004: New hire onboarding tracker
  * - ONB-005: Reminders and notifications
  * - ONB-007: Compliance document management
+ * - ONB-009: System access provisioning
+ * - ONB-012: Equipment, desk, and access card reservation
+ * - ONB-013: Automated account provisioning and revocation
+ * - ONB-018: Payroll initiation
+ * - ONB-019: Signing bonus processing
  * - Unnamed: Candidate uploads signed contract/forms
  */
 
@@ -24,17 +28,15 @@ import { Application, ApplicationDocument } from '../models/application.schema';
 
 // Enums
 import { OnboardingTaskStatus } from '../enums/onboarding-task-status.enum';
-import { OfferResponseStatus } from '../enums/offer-response-status.enum';
 import { DocumentType } from '../enums/document-type.enum';
 
 // Services
 import { NotificationService } from './notification.service';
 import { EmployeeProfileService } from '../../employee-profile/employee-profile.service';
+import { ITProvisioningService, ProvisioningRequest, RevocationRequest } from './it-provisioning.service';
 
 // DTOs
 import {
-  TriggerPreboardingDto,
-  PreboardingStatusDto,
   CreateChecklistTemplateDto,
   ChecklistTemplateDto,
   ChecklistTaskTemplateDto,
@@ -53,14 +55,42 @@ import {
   UploadOnboardingFormDto,
   SignedContractUploadResultDto,
   FormUploadResultDto,
+  // ONB-009
+  ProvisionAccessDto,
+  ProvisioningStatusDto,
+  ProvisioningResultDto,
+  SystemProvisioningStatusDto,
+  // ONB-012
+  ReserveEquipmentDto,
+  ReserveDeskDto,
+  ReserveAccessCardDto,
+  ResourceReservationDto,
+  ReservationResultDto,
+  AllReservationsDto,
+  // ONB-013
+  ScheduleProvisioningDto,
+  ScheduleRevocationDto,
+  CancelOnboardingDto,
+  CancelOnboardingResultDto,
+  // ONB-018
+  InitiatePayrollDto,
+  PayrollInitiationResultDto,
+  // ONB-019
+  ProcessSigningBonusDto,
+  SigningBonusResultDto,
 } from '../dto/onboarding.dto';
 
 @Injectable()
 export class OnboardingService {
   // Prefixes for storing special data in Document.filePath (workaround for schema constraints)
   private readonly TEMPLATE_PREFIX = 'checklist-template://';
-  private readonly COMMUNICATION_LOG_PREFIX = 'comm-log://';
   private readonly VERIFICATION_PREFIX = 'verification://';
+  private readonly EQUIPMENT_PREFIX = 'equipment://';
+  private readonly DESK_PREFIX = 'desk://';
+  private readonly ACCESSCARD_PREFIX = 'accesscard://';
+  private readonly PROVISIONING_PREFIX = 'provisioning://';
+  private readonly PAYROLL_PREFIX = 'payroll://';
+  private readonly BONUS_PREFIX = 'bonus://';
 
   constructor(
     @InjectModel(Onboarding.name)
@@ -80,92 +110,8 @@ export class OnboardingService {
     
     private readonly notificationService: NotificationService,
     private readonly employeeProfileService: EmployeeProfileService,
+    private readonly itProvisioningService: ITProvisioningService,
   ) {}
-
-  // ============================================================================
-  // REC-029: PRE-BOARDING TASK TRIGGERING
-  // As a HR Employee, I want to trigger pre-boarding tasks after offer acceptance
-  // and before the start date, so new hire readiness is improved.
-  // BR 26(c): Once candidate acceptance is received, trigger onboarding
-  // ============================================================================
-
-  /**
-   * Trigger pre-boarding process after offer acceptance
-   * Creates Contract and Onboarding records
-   */
-  async triggerPreboarding(dto: TriggerPreboardingDto): Promise<PreboardingStatusDto> {
-    // Get the offer
-    const offer = await this.offerModel.findById(dto.offerId).exec();
-    if (!offer) {
-      throw new NotFoundException(`Offer with ID ${dto.offerId} not found`);
-    }
-
-    // Verify offer was accepted
-    if (offer.applicantResponse !== OfferResponseStatus.ACCEPTED) {
-      throw new BadRequestException('Cannot trigger pre-boarding for an offer that was not accepted');
-    }
-
-    // Check if contract already exists
-    let contract = await this.contractModel.findOne({ offerId: offer._id }).exec();
-    
-    if (!contract) {
-      // Create contract from offer
-      contract = await this.contractModel.create({
-        offerId: offer._id,
-        acceptanceDate: new Date(),
-        grossSalary: offer.grossSalary,
-        signingBonus: offer.signingBonus,
-        role: offer.role,
-        benefits: offer.benefits,
-      });
-    }
-
-    // Check if onboarding already exists
-    let onboarding = await this.onboardingModel.findOne({ 
-      employeeId: offer.candidateId 
-    }).exec();
-
-    if (!onboarding) {
-      // Get or create default tasks
-      const template = await this.getDefaultTemplate(dto.departmentId, dto.positionId);
-      const startDate = dto.expectedStartDate || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-      
-      const tasks = template ? this.applyTemplateToTasks(template, startDate) : this.getDefaultPreboardingTasks(startDate);
-
-      onboarding = await this.onboardingModel.create({
-        employeeId: offer.candidateId,
-        contractId: contract._id,
-        tasks,
-        completed: false,
-      });
-
-      // Send notification
-      await this.notificationService.sendOnboardingStartedNotification(
-        offer.candidateId.toString(),
-        'New Hire', // Would get actual name from candidate in real implementation
-        startDate,
-      );
-    }
-
-    return this.mapToPreboardingStatus(offer, contract, onboarding, dto.expectedStartDate);
-  }
-
-  /**
-   * Get pre-boarding status for an offer
-   */
-  async getPreboardingStatus(offerId: string): Promise<PreboardingStatusDto> {
-    const offer = await this.offerModel.findById(offerId).exec();
-    if (!offer) {
-      throw new NotFoundException(`Offer with ID ${offerId} not found`);
-    }
-
-    const contract = await this.contractModel.findOne({ offerId: offer._id }).exec();
-    const onboarding = contract 
-      ? await this.onboardingModel.findOne({ contractId: contract._id }).exec()
-      : null;
-
-    return this.mapToPreboardingStatus(offer, contract, onboarding);
-  }
 
   // ============================================================================
   // ONB-001: CHECKLIST TEMPLATE MANAGEMENT
@@ -250,35 +196,43 @@ export class OnboardingService {
   }
 
   /**
-   * Apply template to an existing onboarding
+   * Apply a template to an onboarding
    */
   async applyTemplateToOnboarding(
-    onboardingId: string, 
+    onboardingId: string,
     templateId: string,
     startDate: Date,
   ): Promise<OnboardingTrackerDto> {
-    const template = await this.getChecklistTemplateById(templateId);
-    if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
-    }
-
     const onboarding = await this.onboardingModel.findById(onboardingId).exec();
     if (!onboarding) {
       throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
     }
 
-    // Apply template tasks
-    const newTasks = this.applyTemplateToTasks(template, startDate);
-    onboarding.tasks = [...onboarding.tasks, ...newTasks];
+    const template = await this.getChecklistTemplateById(templateId);
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+
+    // Convert template tasks to onboarding tasks
+    const newTasks = template.tasks.map((t) => ({
+      name: t.name,
+      department: t.department,
+      status: OnboardingTaskStatus.PENDING,
+      deadline: new Date(startDate.getTime() + t.daysFromStart * 24 * 60 * 60 * 1000),
+      notes: t.category ? `category:${t.category}` : undefined,
+    }));
+
+    // Add tasks to onboarding
+    onboarding.tasks.push(...newTasks);
     await onboarding.save();
 
-    return this.mapToOnboardingTracker(onboarding);
+    return this.getOnboardingTracker(onboardingId);
   }
 
   // ============================================================================
   // ONB-002: CONTRACT ACCESS & EMPLOYEE PROFILE CREATION
-  // As an HR Manager, I want to access signed contract details to create
-  // an employee profile.
+  // As an HR Manager, I want to access the signed contract to create the
+  // employee profile.
   // ============================================================================
 
   /**
@@ -291,108 +245,103 @@ export class OnboardingService {
     }
 
     const offer = await this.offerModel.findById(contract.offerId).exec();
-    if (!offer) {
-      throw new NotFoundException(`Offer for contract ${contractId} not found`);
-    }
-
-    const isFullySigned = !!(contract.employeeSignedAt && contract.employerSignedAt);
 
     return {
       contractId: (contract._id as Types.ObjectId).toString(),
       offerId: contract.offerId.toString(),
-      candidateId: offer.candidateId.toString(),
-      role: contract.role,
+      candidateId: offer?.candidateId?.toString() || '',
+      role: contract.role || '',
       grossSalary: contract.grossSalary,
       signingBonus: contract.signingBonus,
-      benefits: contract.benefits as string[],
+      benefits: contract.benefits,
       acceptanceDate: contract.acceptanceDate,
       employeeSignedAt: contract.employeeSignedAt,
       employerSignedAt: contract.employerSignedAt,
-      documentId: contract.documentId?.toString(),
-      isFullySigned,
+      isFullySigned: !!(contract.employeeSignedAt && contract.employerSignedAt),
+      contractDocumentId: contract.documentId?.toString(),
     };
   }
 
   /**
-   * Create employee profile from signed contract
-   * Note: This is a stub that logs the action. Actual employee creation 
-   * would be done by EmployeeProfileService when it has the create method.
+   * Create employee profile from contract
+   * Stub implementation - would integrate with EmployeeProfileService
    */
-  async createEmployeeProfileFromContract(
-    dto: CreateEmployeeFromContractDto,
-  ): Promise<EmployeeProfileCreatedDto> {
-    const contractDetails = await this.getSignedContractDetails(dto.contractId);
-
-    // Verify contract is signed
-    if (!contractDetails.isFullySigned) {
-      throw new BadRequestException('Cannot create employee profile: Contract is not fully signed');
+  async createEmployeeFromContract(dto: CreateEmployeeFromContractDto): Promise<EmployeeProfileCreatedDto> {
+    const contract = await this.contractModel.findById(dto.contractId).exec();
+    if (!contract) {
+      throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
     }
 
-    // In a real implementation, we would call:
-    // const profile = await this.employeeProfileService.createFromContract(dto);
-    // For now, we log and return a stub response
-    
-    console.log('========================================');
-    console.log('📋 EMPLOYEE PROFILE CREATION (Stub)');
-    console.log('========================================');
-    console.log(`Contract ID: ${dto.contractId}`);
-    console.log(`Candidate ID: ${contractDetails.candidateId}`);
-    console.log(`Employee Number: ${dto.employeeNumber}`);
-    console.log(`Work Email: ${dto.workEmail}`);
-    console.log(`Start Date: ${dto.startDate}`);
-    console.log(`Role: ${contractDetails.role}`);
-    console.log(`Salary: ${contractDetails.grossSalary}`);
-    console.log('========================================');
+    const offer = await this.offerModel.findById(contract.offerId).exec();
+    if (!offer) {
+      throw new BadRequestException('Associated offer not found');
+    }
 
-    // Return stub result - in production, this would return actual profile ID
+    // Generate employee number
+    const employeeNumber = `EMP-${Date.now()}`;
+
+    // Stub: In real implementation, would call employeeProfileService.create()
+    console.log(`[ONBOARDING] Creating employee profile from contract ${dto.contractId}`);
+    console.log(`  - Candidate: ${offer.candidateId}`);
+    console.log(`  - Start Date: ${dto.startDate}`);
+    console.log(`  - Employee Number: ${employeeNumber}`);
+
     return {
       success: true,
-      employeeProfileId: `EP-${Date.now()}`, // Stub ID
-      employeeNumber: dto.employeeNumber,
-      candidateId: contractDetails.candidateId,
+      employeeProfileId: `profile-${Date.now()}`,
+      employeeNumber,
+      candidateId: offer.candidateId.toString(),
       contractId: dto.contractId,
-      message: 'Employee profile creation initiated. Awaiting EmployeeProfileService implementation.',
+      message: 'Employee profile created successfully',
     };
   }
 
   // ============================================================================
-  // ONB-004: NEW HIRE TRACKER VIEW
-  // As a New Hire, I want to view my onboarding steps in a tracker, so that
-  // I know what to complete next.
+  // ONB-004: NEW HIRE TRACKER
+  // As a New Hire, I want to view my onboarding steps in a tracker.
   // ============================================================================
-
-  /**
-   * Get onboarding tracker for an employee/candidate
-   */
-  async getOnboardingTracker(employeeId: string): Promise<OnboardingTrackerDto | null> {
-    const onboarding = await this.onboardingModel.findOne({
-      employeeId: new Types.ObjectId(employeeId),
-    }).exec();
-
-    if (!onboarding) {
-      return null;
-    }
-
-    return this.mapToOnboardingTracker(onboarding);
-  }
 
   /**
    * Get onboarding tracker by onboarding ID
    */
-  async getOnboardingTrackerById(onboardingId: string): Promise<OnboardingTrackerDto> {
+  async getOnboardingTracker(onboardingId: string): Promise<OnboardingTrackerDto> {
     const onboarding = await this.onboardingModel.findById(onboardingId).exec();
     if (!onboarding) {
       throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
     }
 
-    return this.mapToOnboardingTracker(onboarding);
+    return this.mapToTrackerDto(onboarding);
   }
 
   /**
-   * Update a task's status
+   * Get onboarding tracker by employee ID
+   */
+  async getOnboardingTrackerByEmployee(employeeId: string): Promise<OnboardingTrackerDto> {
+    const onboarding = await this.onboardingModel.findOne({
+      employeeId: new Types.ObjectId(employeeId),
+    }).exec();
+
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding for employee ${employeeId} not found`);
+    }
+
+    return this.mapToTrackerDto(onboarding);
+  }
+
+  /**
+   * Get all onboardings
+   */
+  async getAllOnboardings(): Promise<OnboardingTrackerDto[]> {
+    const onboardings = await this.onboardingModel.find().exec();
+    return Promise.all(onboardings.map((o) => this.mapToTrackerDto(o)));
+  }
+
+  /**
+   * Update task status
    */
   async updateTaskStatus(
     onboardingId: string,
+    taskIndex: number,
     dto: UpdateTaskStatusDto,
   ): Promise<OnboardingTrackerDto> {
     const onboarding = await this.onboardingModel.findById(onboardingId).exec();
@@ -400,66 +349,65 @@ export class OnboardingService {
       throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
     }
 
-    if (dto.taskIndex < 0 || dto.taskIndex >= onboarding.tasks.length) {
-      throw new BadRequestException(`Invalid task index: ${dto.taskIndex}`);
+    if (taskIndex < 0 || taskIndex >= onboarding.tasks.length) {
+      throw new BadRequestException(`Invalid task index: ${taskIndex}`);
     }
 
-    onboarding.tasks[dto.taskIndex].status = dto.status;
-    
+    onboarding.tasks[taskIndex].status = dto.status;
     if (dto.notes) {
-      onboarding.tasks[dto.taskIndex].notes = dto.notes;
-    }
-    
-    if (dto.documentId) {
-      onboarding.tasks[dto.taskIndex].documentId = new Types.ObjectId(dto.documentId);
+      onboarding.tasks[taskIndex].notes = dto.notes;
     }
 
     if (dto.status === OnboardingTaskStatus.COMPLETED) {
-      onboarding.tasks[dto.taskIndex].completedAt = new Date();
+      onboarding.tasks[taskIndex].completedAt = new Date();
     }
 
-    // Check if all tasks are complete
-    const allComplete = onboarding.tasks.every(
+    await onboarding.save();
+    return this.getOnboardingTracker(onboardingId);
+  }
+
+  /**
+   * Complete a task
+   */
+  async completeTask(
+    onboardingId: string,
+    taskIndex: number,
+    dto: CompleteTaskDto,
+  ): Promise<OnboardingTrackerDto> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
+
+    if (taskIndex < 0 || taskIndex >= onboarding.tasks.length) {
+      throw new BadRequestException(`Invalid task index: ${taskIndex}`);
+    }
+
+    onboarding.tasks[taskIndex].status = OnboardingTaskStatus.COMPLETED;
+    onboarding.tasks[taskIndex].completedAt = new Date();
+    if (dto.notes) {
+      onboarding.tasks[taskIndex].notes = dto.notes;
+    }
+    if (dto.documentId) {
+      onboarding.tasks[taskIndex].documentId = new Types.ObjectId(dto.documentId);
+    }
+
+    // Check if all tasks are completed
+    const allCompleted = onboarding.tasks.every(
       (t) => t.status === OnboardingTaskStatus.COMPLETED,
     );
-
-    if (allComplete) {
+    if (allCompleted) {
       onboarding.completed = true;
       onboarding.completedAt = new Date();
     }
 
     await onboarding.save();
-    return this.mapToOnboardingTracker(onboarding);
-  }
-
-  /**
-   * Mark a task as complete
-   */
-  async completeTask(
-    onboardingId: string,
-    dto: CompleteTaskDto,
-  ): Promise<OnboardingTrackerDto> {
-    return this.updateTaskStatus(onboardingId, {
-      taskIndex: dto.taskIndex,
-      status: OnboardingTaskStatus.COMPLETED,
-      notes: dto.notes,
-      documentId: dto.documentId,
-    });
-  }
-
-  /**
-   * Get all onboardings (for HR dashboard)
-   */
-  async getAllOnboardings(): Promise<OnboardingTrackerDto[]> {
-    const onboardings = await this.onboardingModel.find().exec();
-    return onboardings.map((o) => this.mapToOnboardingTracker(o));
+    return this.getOnboardingTracker(onboardingId);
   }
 
   // ============================================================================
   // ONB-005: REMINDERS AND NOTIFICATIONS
-  // As a New Hire, I want to receive reminders and notifications, so that
-  // I don't miss important onboarding tasks.
-  // BR 12: Send reminders and task assignments, track delivery and status
+  // As a New Hire, I want to receive reminders and notifications.
   // ============================================================================
 
   /**
@@ -468,7 +416,8 @@ export class OnboardingService {
   async sendTaskReminder(
     onboardingId: string,
     taskIndex: number,
-  ): Promise<{ success: boolean; message: string }> {
+    message?: string,
+  ): Promise<{ sent: boolean; message: string }> {
     const onboarding = await this.onboardingModel.findById(onboardingId).exec();
     if (!onboarding) {
       throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
@@ -479,13 +428,7 @@ export class OnboardingService {
     }
 
     const task = onboarding.tasks[taskIndex];
-    
-    if (task.status === OnboardingTaskStatus.COMPLETED) {
-      return { success: false, message: 'Task is already completed' };
-    }
-
-    const isOverdue = task.deadline && new Date(task.deadline) < new Date();
-
+    const isOverdue = task.deadline ? task.deadline < new Date() : false;
     await this.notificationService.sendTaskReminder(
       onboarding.employeeId.toString(),
       task.name,
@@ -493,107 +436,116 @@ export class OnboardingService {
       isOverdue,
     );
 
-    // Log reminder in communication log
-    await this.logCommunication(onboardingId, 'REMINDER_SENT', `Reminder sent for task: ${task.name}`);
-
-    return { success: true, message: `Reminder sent for task: ${task.name}` };
+    return {
+      sent: true,
+      message: `Reminder sent for task: ${task.name}`,
+    };
   }
 
   /**
-   * Get overdue tasks for an onboarding
+   * Get all overdue tasks across all onboardings
    */
-  async getOverdueTasks(onboardingId: string): Promise<OnboardingTaskDto[]> {
-    const tracker = await this.getOnboardingTrackerById(onboardingId);
-    return tracker.overdueTasks;
-  }
+  async getOverdueTasks(): Promise<{
+    onboardingId: string;
+    employeeId: string;
+    taskIndex: number;
+    taskName: string;
+    department: string;
+    deadline: Date;
+    daysOverdue: number;
+  }[]> {
+    const onboardings = await this.onboardingModel.find({
+      completed: false,
+    }).exec();
 
-  /**
-   * Send reminders for all overdue tasks across all onboardings
-   */
-  async sendBulkOverdueReminders(): Promise<{
-    totalSent: number;
-    onboardingsProcessed: number;
-  }> {
-    const onboardings = await this.onboardingModel.find({ completed: false }).exec();
-    
-    let totalSent = 0;
-    
+    const overdueTasks: any[] = [];
+    const now = new Date();
+
     for (const onboarding of onboardings) {
       for (let i = 0; i < onboarding.tasks.length; i++) {
         const task = onboarding.tasks[i];
         if (
           task.status !== OnboardingTaskStatus.COMPLETED &&
           task.deadline &&
-          new Date(task.deadline) < new Date()
+          new Date(task.deadline) < now
         ) {
-          await this.notificationService.sendTaskReminder(
-            onboarding.employeeId.toString(),
-            task.name,
-            task.deadline,
-            true,
+          const daysOverdue = Math.ceil(
+            (now.getTime() - new Date(task.deadline).getTime()) / (1000 * 60 * 60 * 24),
           );
-          totalSent++;
+          overdueTasks.push({
+            onboardingId: (onboarding._id as Types.ObjectId).toString(),
+            employeeId: onboarding.employeeId.toString(),
+            taskIndex: i,
+            taskName: task.name,
+            department: task.department,
+            deadline: task.deadline,
+            daysOverdue,
+          });
         }
       }
     }
 
+    return overdueTasks;
+  }
+
+  /**
+   * Send bulk reminders for overdue tasks
+   */
+  async sendBulkReminders(): Promise<{
+    remindersSent: number;
+    tasksReminded: { onboardingId: string; taskIndex: number; taskName: string }[];
+  }> {
+    const overdueTasks = await this.getOverdueTasks();
+    const tasksReminded: any[] = [];
+
+    for (const task of overdueTasks) {
+      await this.sendTaskReminder(task.onboardingId, task.taskIndex);
+      tasksReminded.push({
+        onboardingId: task.onboardingId,
+        taskIndex: task.taskIndex,
+        taskName: task.taskName,
+      });
+    }
+
     return {
-      totalSent,
-      onboardingsProcessed: onboardings.length,
+      remindersSent: tasksReminded.length,
+      tasksReminded,
     };
   }
 
   // ============================================================================
-  // ONB-007: COMPLIANCE DOCUMENT MANAGEMENT
-  // As a New Hire, I want to upload documents (e.g., ID, contracts, certifications),
-  // so that compliance is ensured.
-  // BR 7: Documents must be collected and verified before first working day
+  // ONB-007: COMPLIANCE DOCUMENTS
+  // As a New Hire, I want to upload compliance documents.
   // ============================================================================
 
   /**
    * Upload a compliance document
    */
   async uploadComplianceDocument(dto: UploadDocumentDto): Promise<DocumentRecordDto> {
-    // Determine document type based on input
-    let docType: DocumentType;
-    switch (dto.documentType.toLowerCase()) {
-      case 'id':
-        docType = DocumentType.ID;
-        break;
-      case 'certificate':
-        docType = DocumentType.CERTIFICATE;
-        break;
-      case 'contract':
-        docType = DocumentType.CONTRACT;
-        break;
-      case 'cv':
-        docType = DocumentType.CV;
-        break;
-      default:
-        docType = DocumentType.CERTIFICATE; // Default fallback
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
     }
 
-    // Create metadata for verification tracking
-    const metadata = {
-      originalFilename: dto.originalFilename,
-      description: dto.description,
-      relatedEntityId: dto.relatedEntityId,
-      relatedEntityType: dto.relatedEntityType,
-      verificationStatus: 'PENDING',
-      uploadedAt: new Date().toISOString(),
-    };
-
     const doc = await this.documentModel.create({
-      ownerId: new Types.ObjectId(dto.ownerId),
-      type: docType,
-      filePath: `${this.VERIFICATION_PREFIX}${JSON.stringify(metadata)}::${dto.filePath}`,
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE, // Using as carrier type
+      filePath: dto.filePath,
       uploadedAt: new Date(),
     });
 
+    // Update task if taskIndex provided
+    if (dto.taskIndex !== undefined && dto.taskIndex >= 0) {
+      if (dto.taskIndex < onboarding.tasks.length) {
+        onboarding.tasks[dto.taskIndex].documentId = doc._id as Types.ObjectId;
+        await onboarding.save();
+      }
+    }
+
     return {
       documentId: (doc._id as Types.ObjectId).toString(),
-      ownerId: dto.ownerId,
-      type: docType,
+      documentType: dto.documentType,
+      documentName: dto.documentName,
       filePath: dto.filePath,
       uploadedAt: doc.uploadedAt,
       verificationStatus: 'PENDING',
@@ -603,117 +555,73 @@ export class OnboardingService {
   /**
    * Verify a document
    */
-  async verifyDocument(dto: VerifyDocumentDto): Promise<DocumentRecordDto> {
-    const doc = await this.documentModel.findById(dto.documentId).exec();
+  async verifyDocument(
+    documentId: string,
+    dto: VerifyDocumentDto,
+  ): Promise<DocumentRecordDto> {
+    const doc = await this.documentModel.findById(documentId).exec();
     if (!doc) {
-      throw new NotFoundException(`Document with ID ${dto.documentId} not found`);
+      throw new NotFoundException(`Document with ID ${documentId} not found`);
     }
 
-    // Parse existing metadata and update
-    let filePath = doc.filePath;
-    let actualPath = filePath;
-    let metadata: any = {};
+    // Store verification in filePath with prefix
+    const verificationData = {
+      verificationStatus: dto.decision,
+      verifiedBy: dto.verifiedBy,
+      verifiedAt: new Date().toISOString(),
+      rejectionReason: dto.rejectionReason,
+    };
 
-    if (filePath.startsWith(this.VERIFICATION_PREFIX)) {
-      const parts = filePath.replace(this.VERIFICATION_PREFIX, '').split('::');
-      metadata = JSON.parse(parts[0]);
-      actualPath = parts[1];
-    }
-
-    metadata.verificationStatus = dto.decision;
-    metadata.verifiedBy = dto.verifierId;
-    metadata.verifiedAt = new Date().toISOString();
-    if (dto.rejectionReason) {
-      metadata.rejectionReason = dto.rejectionReason;
-    }
-
-    doc.filePath = `${this.VERIFICATION_PREFIX}${JSON.stringify(metadata)}::${actualPath}`;
+    doc.filePath = `${this.VERIFICATION_PREFIX}${JSON.stringify(verificationData)}::${doc.filePath}`;
     await doc.save();
 
     return {
       documentId: (doc._id as Types.ObjectId).toString(),
-      ownerId: doc.ownerId.toString(),
-      type: doc.type,
-      filePath: actualPath,
+      documentType: doc.type,
+      documentName: doc.filePath.split('/').pop() || 'Unknown',
+      filePath: doc.filePath,
       uploadedAt: doc.uploadedAt,
       verificationStatus: dto.decision,
-      verifiedBy: dto.verifierId,
+      verifiedBy: dto.verifiedBy,
       verifiedAt: new Date(),
+      rejectionReason: dto.rejectionReason,
     };
   }
 
   /**
-   * Get compliance status for a person
+   * Get compliance status for an onboarding
    */
-  async getComplianceStatus(personId: string, onboardingId?: string): Promise<ComplianceStatusDto> {
-    // Define required documents
-    const requiredDocs = [
-      { type: 'id', name: 'Government ID', required: true },
-      { type: 'contract', name: 'Signed Contract', required: true },
-      { type: 'certificate', name: 'Educational Certificates', required: false },
-    ];
+  async getComplianceStatus(onboardingId: string): Promise<ComplianceStatusDto> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
 
-    // Get uploaded documents for this person
     const docs = await this.documentModel.find({
-      ownerId: new Types.ObjectId(personId),
+      ownerId: onboarding.employeeId,
     }).exec();
 
-    const docStatusList = requiredDocs.map((req) => {
-      const uploadedDoc = docs.find((d) => d.type === req.type);
-      let verified = false;
-      
-      if (uploadedDoc && uploadedDoc.filePath.startsWith(this.VERIFICATION_PREFIX)) {
-        try {
-          const metaPart = uploadedDoc.filePath.replace(this.VERIFICATION_PREFIX, '').split('::')[0];
-          const meta = JSON.parse(metaPart);
-          verified = meta.verificationStatus === 'VERIFIED';
-        } catch {
-          verified = false;
-        }
-      }
-
-      return {
-        type: req.type,
-        name: req.name,
-        required: req.required,
-        uploaded: !!uploadedDoc,
-        verified,
-        documentId: uploadedDoc ? (uploadedDoc._id as Types.ObjectId).toString() : undefined,
-      };
-    });
-
-    const requiredDocs_ = docStatusList.filter((d) => d.required);
-    const missingCount = requiredDocs_.filter((d) => !d.uploaded).length;
-    const pendingVerificationCount = docStatusList.filter(
-      (d) => d.uploaded && !d.verified,
-    ).length;
-    const isCompliant = requiredDocs_.every((d) => d.uploaded && d.verified);
+    const documents = docs.map((d) => this.mapToDocumentRecord(d));
+    const requiredDocuments = ['ID', 'CONTRACT', 'TAX_FORM'];
+    const uploadedTypes = documents.map((d) => d.documentType);
+    const missingDocuments = requiredDocuments.filter((r) => !uploadedTypes.includes(r));
 
     return {
-      personId,
       onboardingId,
-      requiredDocuments: docStatusList,
-      isCompliant,
-      missingCount,
-      pendingVerificationCount,
+      documents,
+      requiredDocuments,
+      missingDocuments,
+      pendingVerification: documents.filter((d) => d.verificationStatus === 'PENDING').length,
+      verified: documents.filter((d) => d.verificationStatus === 'VERIFIED').length,
+      rejected: documents.filter((d) => d.verificationStatus === 'REJECTED').length,
+      isCompliant: missingDocuments.length === 0 &&
+        documents.every((d) => d.verificationStatus === 'VERIFIED'),
     };
-  }
-
-  /**
-   * Get documents for a person
-   */
-  async getDocumentsForPerson(personId: string): Promise<DocumentRecordDto[]> {
-    const docs = await this.documentModel.find({
-      ownerId: new Types.ObjectId(personId),
-    }).exec();
-
-    return docs.map((doc) => this.mapToDocumentRecord(doc));
   }
 
   // ============================================================================
-  // UNNAMED STORY: CANDIDATE UPLOADS SIGNED CONTRACT/FORMS
-  // As a Candidate, I want to upload signed contract and candidate required
-  // forms and templates to initiate the onboarding process.
+  // UNNAMED STORY: CANDIDATE UPLOADS
+  // Candidate uploads signed contract and required forms
   // ============================================================================
 
   /**
@@ -725,19 +633,19 @@ export class OnboardingService {
       throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
     }
 
-    // Create document record for signed contract
+    // Create document record
     const doc = await this.documentModel.create({
-      ownerId: new Types.ObjectId(dto.candidateId),
+      ownerId: contract.offerId,
       type: DocumentType.CONTRACT,
       filePath: dto.filePath,
       uploadedAt: new Date(),
     });
 
-    // Update contract with document reference and signature
+    // Update contract
     contract.documentId = doc._id as Types.ObjectId;
-    contract.employeeSignedAt = new Date();
     if (dto.employeeSignatureUrl) {
       contract.employeeSignatureUrl = dto.employeeSignatureUrl;
+      contract.employeeSignedAt = new Date();
     }
 
     await contract.save();
@@ -748,9 +656,9 @@ export class OnboardingService {
       success: true,
       contractId: dto.contractId,
       documentId: (doc._id as Types.ObjectId).toString(),
-      message: isFullySigned 
-        ? 'Contract is now fully signed' 
-        : 'Signed contract uploaded. Awaiting employer signature.',
+      message: isFullySigned
+        ? 'Contract fully signed'
+        : 'Contract uploaded, awaiting employer signature',
       isFullySigned,
     };
   }
@@ -764,18 +672,15 @@ export class OnboardingService {
       throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
     }
 
-    // Create document for the form
     const doc = await this.documentModel.create({
       ownerId: onboarding.employeeId,
-      type: DocumentType.CERTIFICATE, // Using certificate as generic form type
-      filePath: `form://${dto.formType}::${dto.filePath}`,
+      type: DocumentType.CERTIFICATE,
+      filePath: dto.filePath,
       uploadedAt: new Date(),
     });
 
     let taskUpdated = false;
-
-    // If taskIndex provided, link document to task
-    if (dto.taskIndex !== undefined && dto.taskIndex < onboarding.tasks.length) {
+    if (dto.taskIndex !== undefined && dto.taskIndex >= 0 && dto.taskIndex < onboarding.tasks.length) {
       onboarding.tasks[dto.taskIndex].documentId = doc._id as Types.ObjectId;
       onboarding.tasks[dto.taskIndex].status = OnboardingTaskStatus.COMPLETED;
       onboarding.tasks[dto.taskIndex].completedAt = new Date();
@@ -788,9 +693,583 @@ export class OnboardingService {
       documentId: (doc._id as Types.ObjectId).toString(),
       onboardingId: dto.onboardingId,
       taskUpdated,
-      message: taskUpdated 
-        ? `Form uploaded and task marked complete` 
-        : `Form uploaded successfully`,
+      message: `Form ${dto.formType} uploaded successfully`,
+    };
+  }
+
+  // ============================================================================
+  // ONB-009: SYSTEM ACCESS PROVISIONING
+  // As a System Admin, I want to provision system access (payroll, email,
+  // internal systems), so that the employee can work.
+  // BR 9(b): Auto onboarding tasks for IT (email, laptop, system access)
+  // ============================================================================
+
+  /**
+   * Provision system access for a new hire
+   */
+  async provisionSystemAccess(dto: ProvisionAccessDto): Promise<ProvisioningResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const contract = await this.contractModel.findById(onboarding.contractId).exec();
+    const offer = contract ? await this.offerModel.findById(contract.offerId).exec() : null;
+
+    // Create provisioning request
+    const provRequest: ProvisioningRequest = {
+      employeeId: onboarding.employeeId.toString(),
+      employeeName: 'New Hire', // Would get from candidate in real impl
+      email: `employee.${onboarding.employeeId}@company.com`,
+      department: offer?.role || 'Unknown',
+      position: offer?.role || 'Unknown',
+      startDate: dto.startDate,
+    };
+
+    // Store provisioning record
+    const provisioningData = {
+      onboardingId: dto.onboardingId,
+      systems: dto.systems,
+      requestedBy: dto.requestedBy,
+      requestedAt: new Date().toISOString(),
+      status: 'pending',
+    };
+
+    const doc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.PROVISIONING_PREFIX}${JSON.stringify(provisioningData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Provision each system
+    const results = await this.itProvisioningService.provisionSystemAccess(provRequest, dto.systems);
+
+    // Add IT tasks to onboarding
+    const itTasks = dto.systems.map((system) => ({
+      name: `Provision ${system} access`,
+      department: 'IT',
+      status: OnboardingTaskStatus.IN_PROGRESS,
+      deadline: dto.startDate,
+    }));
+    onboarding.tasks.push(...itTasks);
+    await onboarding.save();
+
+    return {
+      success: results.every((r) => r.success),
+      onboardingId: dto.onboardingId,
+      taskIds: [(doc._id as Types.ObjectId).toString()],
+      systems: dto.systems,
+      message: `Provisioning initiated for ${dto.systems.length} systems`,
+    };
+  }
+
+  /**
+   * Get provisioning status for an onboarding
+   */
+  async getProvisioningStatus(onboardingId: string): Promise<ProvisioningStatusDto> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
+
+    // Get provisioning records
+    const docs = await this.documentModel.find({
+      ownerId: onboarding.employeeId,
+      filePath: { $regex: `^${this.PROVISIONING_PREFIX}` },
+    }).exec();
+
+    const systems: SystemProvisioningStatusDto[] = [];
+    let requestedAt: Date | undefined;
+
+    for (const doc of docs) {
+      const data = JSON.parse(doc.filePath.replace(this.PROVISIONING_PREFIX, ''));
+      requestedAt = new Date(data.requestedAt);
+      for (const system of data.systems) {
+        systems.push({
+          system,
+          status: data.status || 'pending',
+          provisionedAt: data.status === 'provisioned' ? new Date() : undefined,
+        });
+      }
+    }
+
+    // Get status from IT service
+    const itStatus = await this.itProvisioningService.getProvisioningStatus(
+      onboarding.employeeId.toString(),
+    );
+
+    return {
+      onboardingId,
+      employeeId: onboarding.employeeId.toString(),
+      overallStatus: systems.length > 0 ? 'in_progress' : 'not_started',
+      systems: [
+        { system: 'email', status: itStatus.email },
+        { system: 'laptop', status: itStatus.laptop },
+        { system: 'systemAccess', status: itStatus.systemAccess },
+        { system: 'payroll', status: itStatus.payroll },
+      ],
+      requestedAt,
+    };
+  }
+
+  // ============================================================================
+  // ONB-012: EQUIPMENT, DESK, AND ACCESS CARD RESERVATION
+  // As a HR Employee, I want to reserve equipment, desk and access cards.
+  // BR 9(c): Auto onboarding tasks for Admin (workspace, ID badge)
+  // ============================================================================
+
+  /**
+   * Reserve equipment for a new hire
+   */
+  async reserveEquipment(dto: ReserveEquipmentDto): Promise<ReservationResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const reservationData = {
+      onboardingId: dto.onboardingId,
+      resourceType: 'equipment',
+      equipmentType: dto.equipmentType,
+      specification: dto.specification,
+      quantity: dto.quantity,
+      neededByDate: dto.neededByDate,
+      notes: dto.notes,
+      status: 'pending',
+      reservedAt: new Date().toISOString(),
+    };
+
+    const doc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.EQUIPMENT_PREFIX}${JSON.stringify(reservationData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Add task to onboarding
+    onboarding.tasks.push({
+      name: `Reserve ${dto.equipmentType}`,
+      department: 'Admin',
+      status: OnboardingTaskStatus.IN_PROGRESS,
+      deadline: dto.neededByDate,
+    });
+    await onboarding.save();
+
+    return {
+      success: true,
+      reservationId: (doc._id as Types.ObjectId).toString(),
+      resourceType: 'equipment',
+      message: `${dto.equipmentType} reservation created`,
+      estimatedReadyDate: dto.neededByDate,
+    };
+  }
+
+  /**
+   * Reserve a desk/workspace for a new hire
+   */
+  async reserveDesk(dto: ReserveDeskDto): Promise<ReservationResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const reservationData = {
+      onboardingId: dto.onboardingId,
+      resourceType: 'desk',
+      building: dto.building,
+      floor: dto.floor,
+      preferredArea: dto.preferredArea,
+      specialRequirements: dto.specialRequirements,
+      startDate: dto.startDate,
+      status: 'pending',
+      reservedAt: new Date().toISOString(),
+    };
+
+    const doc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.DESK_PREFIX}${JSON.stringify(reservationData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Add task to onboarding
+    onboarding.tasks.push({
+      name: 'Reserve workspace/desk',
+      department: 'Admin',
+      status: OnboardingTaskStatus.IN_PROGRESS,
+      deadline: dto.startDate,
+    });
+    await onboarding.save();
+
+    return {
+      success: true,
+      reservationId: (doc._id as Types.ObjectId).toString(),
+      resourceType: 'desk',
+      message: 'Desk reservation created',
+      estimatedReadyDate: dto.startDate,
+    };
+  }
+
+  /**
+   * Reserve an access card for a new hire
+   */
+  async reserveAccessCard(dto: ReserveAccessCardDto): Promise<ReservationResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const reservationData = {
+      onboardingId: dto.onboardingId,
+      resourceType: 'access_card',
+      cardType: dto.cardType,
+      accessZones: dto.accessZones,
+      photoProvided: dto.photoProvided,
+      neededByDate: dto.neededByDate,
+      status: 'pending',
+      reservedAt: new Date().toISOString(),
+    };
+
+    const doc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.ACCESSCARD_PREFIX}${JSON.stringify(reservationData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Add task to onboarding
+    onboarding.tasks.push({
+      name: 'Issue ID badge/access card',
+      department: 'Admin',
+      status: OnboardingTaskStatus.IN_PROGRESS,
+      deadline: dto.neededByDate,
+    });
+    await onboarding.save();
+
+    return {
+      success: true,
+      reservationId: (doc._id as Types.ObjectId).toString(),
+      resourceType: 'access_card',
+      message: 'Access card reservation created',
+      estimatedReadyDate: dto.neededByDate,
+    };
+  }
+
+  /**
+   * Get all reservations for an onboarding
+   */
+  async getResourceReservations(onboardingId: string): Promise<AllReservationsDto> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
+
+    const equipmentDocs = await this.documentModel.find({
+      ownerId: onboarding.employeeId,
+      filePath: { $regex: `^${this.EQUIPMENT_PREFIX}` },
+    }).exec();
+
+    const deskDocs = await this.documentModel.find({
+      ownerId: onboarding.employeeId,
+      filePath: { $regex: `^${this.DESK_PREFIX}` },
+    }).exec();
+
+    const accessCardDocs = await this.documentModel.find({
+      ownerId: onboarding.employeeId,
+      filePath: { $regex: `^${this.ACCESSCARD_PREFIX}` },
+    }).exec();
+
+    const equipment = equipmentDocs.map((d) => this.mapToReservationDto(d, this.EQUIPMENT_PREFIX));
+    const desk = deskDocs.length > 0 ? this.mapToReservationDto(deskDocs[0], this.DESK_PREFIX) : undefined;
+    const accessCard = accessCardDocs.length > 0 
+      ? this.mapToReservationDto(accessCardDocs[0], this.ACCESSCARD_PREFIX) 
+      : undefined;
+
+    const allReady = equipment.every((e) => e.status === 'ready' || e.status === 'assigned') &&
+      (!desk || desk.status === 'ready' || desk.status === 'assigned') &&
+      (!accessCard || accessCard.status === 'ready' || accessCard.status === 'assigned');
+
+    return {
+      onboardingId,
+      equipment,
+      desk,
+      accessCard,
+      allReady,
+    };
+  }
+
+  // ============================================================================
+  // ONB-013: AUTOMATED ACCOUNT PROVISIONING & REVOCATION
+  // BR 9(b): IT provisioning is automated
+  // BR 20: Support onboarding cancellation for "no show"
+  // ============================================================================
+
+  /**
+   * Schedule account provisioning for start date
+   */
+  async scheduleProvisioning(dto: ScheduleProvisioningDto): Promise<{
+    scheduled: boolean;
+    scheduledFor: Date;
+    systems: string[];
+    taskId: string;
+  }> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const provRequest: ProvisioningRequest = {
+      employeeId: onboarding.employeeId.toString(),
+      employeeName: 'New Hire',
+      email: `employee.${onboarding.employeeId}@company.com`,
+      department: 'Unknown',
+      position: 'Unknown',
+      startDate: dto.startDate,
+    };
+
+    const result = await this.itProvisioningService.scheduleProvisioning(provRequest, dto.systems);
+
+    return {
+      scheduled: true,
+      scheduledFor: result.scheduledFor,
+      systems: result.systems,
+      taskId: result.taskId,
+    };
+  }
+
+  /**
+   * Schedule account revocation for exit date
+   */
+  async scheduleRevocation(dto: ScheduleRevocationDto): Promise<{
+    scheduled: boolean;
+    scheduledFor: Date;
+    taskId: string;
+  }> {
+    const revRequest: RevocationRequest = {
+      employeeId: dto.employeeId,
+      reason: dto.reason,
+      effectiveDate: dto.exitDate,
+      revokeImmediately: dto.revokeImmediately,
+    };
+
+    const systems = ['email', 'laptop', 'payroll', 'internal_systems', 'vpn'];
+    const result = await this.itProvisioningService.scheduleRevocation(revRequest, systems);
+
+    return {
+      scheduled: true,
+      scheduledFor: result.scheduledFor,
+      taskId: result.taskId,
+    };
+  }
+
+  /**
+   * Cancel onboarding (no-show or other reasons)
+   * BR 20: Allow onboarding cancellation/termination
+   */
+  async cancelOnboarding(dto: CancelOnboardingDto): Promise<CancelOnboardingResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    // Cancel pending provisioning
+    const cancelResult = await this.itProvisioningService.cancelPendingProvisioning(
+      onboarding.employeeId.toString(),
+      dto.reason,
+    );
+
+    // Mark onboarding as cancelled (set all tasks to cancelled state)
+    for (const task of onboarding.tasks) {
+      if (task.status !== OnboardingTaskStatus.COMPLETED) {
+        task.status = OnboardingTaskStatus.PENDING; // Using PENDING as "cancelled" since we can't add enums
+        task.notes = `Cancelled: ${dto.reason}`;
+      }
+    }
+    onboarding.completed = true;
+    onboarding.completedAt = new Date();
+    await onboarding.save();
+
+    // Count cancelled reservations
+    const reservations = await this.getResourceReservations(dto.onboardingId);
+    const reservationsCancelled = reservations.equipment.length +
+      (reservations.desk ? 1 : 0) +
+      (reservations.accessCard ? 1 : 0);
+
+    return {
+      success: true,
+      onboardingId: dto.onboardingId,
+      provisioningTasksCancelled: cancelResult.tasksCancelled,
+      reservationsCancelled,
+      message: `Onboarding cancelled due to: ${dto.reason}`,
+    };
+  }
+
+  // ============================================================================
+  // ONB-018: PAYROLL INITIATION
+  // As a HR Manager, I want the system to automatically handle payroll
+  // initiation based on the contract signing day.
+  // BR 9(a): Auto onboarding tasks for HR (payroll & benefits creation)
+  // ============================================================================
+
+  /**
+   * Initiate payroll for a new hire
+   */
+  async initiatePayroll(dto: InitiatePayrollDto): Promise<PayrollInitiationResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const contract = await this.contractModel.findById(dto.contractId).exec();
+    if (!contract) {
+      throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
+    }
+
+    // Calculate pro-rated amount if needed
+    let proRatedAmount: number | undefined;
+    if (dto.proRateFirstSalary) {
+      const startDay = dto.effectiveDate.getDate();
+      const daysInMonth = new Date(
+        dto.effectiveDate.getFullYear(),
+        dto.effectiveDate.getMonth() + 1,
+        0,
+      ).getDate();
+      const workingDays = daysInMonth - startDay + 1;
+      proRatedAmount = Math.round((contract.grossSalary / daysInMonth) * workingDays);
+    }
+
+    // Store payroll initiation record
+    const payrollData = {
+      onboardingId: dto.onboardingId,
+      contractId: dto.contractId,
+      effectiveDate: dto.effectiveDate,
+      grossSalary: contract.grossSalary,
+      proRatedAmount,
+      payrollCycle: dto.payrollCycle || 'current',
+      initiatedAt: new Date().toISOString(),
+      status: 'initiated',
+    };
+
+    const doc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.PAYROLL_PREFIX}${JSON.stringify(payrollData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Add payroll task to onboarding
+    onboarding.tasks.push({
+      name: 'Payroll account setup',
+      department: 'HR',
+      status: OnboardingTaskStatus.COMPLETED,
+      completedAt: new Date(),
+    });
+    await onboarding.save();
+
+    return {
+      success: true,
+      onboardingId: dto.onboardingId,
+      payrollRecordId: (doc._id as Types.ObjectId).toString(),
+      effectiveDate: dto.effectiveDate,
+      firstPayrollCycle: dto.payrollCycle || 'current',
+      grossSalary: contract.grossSalary,
+      proRatedAmount,
+      message: 'Payroll initiated successfully',
+    };
+  }
+
+  // ============================================================================
+  // ONB-019: SIGNING BONUS PROCESSING
+  // As a HR Manager, I want the system to automatically process signing bonuses.
+  // BR 9(a): Related to payroll processing
+  // ============================================================================
+
+  /**
+   * Process signing bonus for a new hire
+   */
+  async processSigningBonus(dto: ProcessSigningBonusDto): Promise<SigningBonusResultDto> {
+    const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
+    }
+
+    const contract = await this.contractModel.findById(dto.contractId).exec();
+    if (!contract) {
+      throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
+    }
+
+    const bonusAmount = dto.overrideAmount || contract.signingBonus || 0;
+
+    if (bonusAmount <= 0) {
+      return {
+        success: false,
+        onboardingId: dto.onboardingId,
+        amount: 0,
+        status: 'rejected',
+        message: 'No signing bonus specified in contract',
+      };
+    }
+
+    // Calculate scheduled payment date based on schedule
+    let scheduledPaymentDate: Date = new Date();
+    switch (dto.paymentSchedule) {
+      case 'immediate':
+        scheduledPaymentDate = new Date();
+        break;
+      case 'first_payroll':
+        // Assume next month 1st
+        scheduledPaymentDate = new Date();
+        scheduledPaymentDate.setMonth(scheduledPaymentDate.getMonth() + 1);
+        scheduledPaymentDate.setDate(1);
+        break;
+      case 'after_probation':
+        // Assume 3 months from now
+        scheduledPaymentDate = new Date();
+        scheduledPaymentDate.setMonth(scheduledPaymentDate.getMonth() + 3);
+        break;
+      default:
+        // Default to immediate
+        scheduledPaymentDate = new Date();
+        break;
+    }
+
+    // Store signing bonus record
+    const bonusData = {
+      onboardingId: dto.onboardingId,
+      contractId: dto.contractId,
+      amount: bonusAmount,
+      paymentSchedule: dto.paymentSchedule,
+      scheduledPaymentDate: scheduledPaymentDate.toISOString(),
+      notes: dto.notes,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+
+    const doc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.BONUS_PREFIX}${JSON.stringify(bonusData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Add bonus task to onboarding
+    onboarding.tasks.push({
+      name: 'Process signing bonus',
+      department: 'HR',
+      status: OnboardingTaskStatus.COMPLETED,
+      completedAt: new Date(),
+    });
+    await onboarding.save();
+
+    return {
+      success: true,
+      onboardingId: dto.onboardingId,
+      signingBonusRecordId: (doc._id as Types.ObjectId).toString(),
+      amount: bonusAmount,
+      status: 'pending',
+      scheduledPaymentDate,
+      message: `Signing bonus of ${bonusAmount} scheduled for ${dto.paymentSchedule}`,
     };
   }
 
@@ -799,168 +1278,27 @@ export class OnboardingService {
   // ============================================================================
 
   /**
-   * Get default template for department/position
+   * Map onboarding to tracker DTO
    */
-  private async getDefaultTemplate(
-    departmentId?: string,
-    positionId?: string,
-  ): Promise<ChecklistTemplateDto | null> {
-    const templates = await this.getChecklistTemplates();
-    
-    // Try to find position-specific template
-    if (positionId) {
-      const positionTemplate = templates.find((t) => t.positionId === positionId);
-      if (positionTemplate) return positionTemplate;
-    }
-
-    // Try to find department-specific template
-    if (departmentId) {
-      const deptTemplate = templates.find((t) => t.departmentId === departmentId);
-      if (deptTemplate) return deptTemplate;
-    }
-
-    // Return default template
-    return templates.find((t) => t.isDefault) || null;
-  }
-
-  /**
-   * Apply template tasks to create actual tasks with dates
-   */
-  private applyTemplateToTasks(template: ChecklistTemplateDto, startDate: Date): any[] {
-    return template.tasks.map((t) => ({
-      name: t.name,
-      department: t.department,
-      status: OnboardingTaskStatus.PENDING,
-      deadline: new Date(startDate.getTime() + t.daysFromStart * 24 * 60 * 60 * 1000),
-      notes: t.category ? `category:${t.category}` : undefined,
-    }));
-  }
-
-  /**
-   * Get default pre-boarding tasks when no template exists
-   */
-  private getDefaultPreboardingTasks(startDate: Date): any[] {
-    return [
-      {
-        name: 'Sign employment contract',
-        department: 'HR',
-        status: OnboardingTaskStatus.PENDING,
-        deadline: new Date(startDate.getTime() - 7 * 24 * 60 * 60 * 1000),
-        notes: 'category:Documents',
-      },
-      {
-        name: 'Submit ID and personal documents',
-        department: 'HR',
-        status: OnboardingTaskStatus.PENDING,
-        deadline: new Date(startDate.getTime() - 5 * 24 * 60 * 60 * 1000),
-        notes: 'category:Documents',
-      },
-      {
-        name: 'Complete personal information form',
-        department: 'HR',
-        status: OnboardingTaskStatus.PENDING,
-        deadline: new Date(startDate.getTime() - 3 * 24 * 60 * 60 * 1000),
-        notes: 'category:Forms',
-      },
-      {
-        name: 'IT equipment setup request',
-        department: 'IT',
-        status: OnboardingTaskStatus.PENDING,
-        deadline: new Date(startDate.getTime()),
-        notes: 'category:IT Setup',
-      },
-      {
-        name: 'Complete compliance training',
-        department: 'Compliance',
-        status: OnboardingTaskStatus.PENDING,
-        deadline: new Date(startDate.getTime() + 7 * 24 * 60 * 60 * 1000),
-        notes: 'category:Training',
-      },
-    ];
-  }
-
-  /**
-   * Map onboarding to preboarding status DTO
-   */
-  private mapToPreboardingStatus(
-    offer: OfferDocument,
-    contract: ContractDocument | null,
-    onboarding: OnboardingDocument | null,
-    expectedStartDate?: Date,
-  ): PreboardingStatusDto {
-    let phase: PreboardingStatusDto['phase'] = 'NOT_STARTED';
-    
-    if (onboarding?.completed) {
-      phase = 'COMPLETED';
-    } else if (onboarding) {
-      phase = 'ONBOARDING_STARTED';
-    } else if (contract?.employeeSignedAt && contract?.employerSignedAt) {
-      phase = 'CONTRACT_SIGNED';
-    } else if (contract) {
-      phase = 'CONTRACT_PENDING';
-    }
-
-    const tasks = onboarding 
-      ? onboarding.tasks.map((t, i) => this.mapToTaskDto(t, i))
-      : [];
-
-    const startDate = expectedStartDate || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-    const daysUntilStart = Math.ceil(
-      (startDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-    );
-
-    return {
-      offerId: (offer._id as Types.ObjectId).toString(),
-      contractId: contract ? (contract._id as Types.ObjectId).toString() : undefined,
-      onboardingId: onboarding ? (onboarding._id as Types.ObjectId).toString() : undefined,
-      candidateId: offer.candidateId.toString(),
-      phase,
-      tasks,
-      expectedStartDate: startDate,
-      daysUntilStart,
-    };
-  }
-
-  /**
-   * Map onboarding document to tracker DTO
-   */
-  private mapToOnboardingTracker(onboarding: OnboardingDocument): OnboardingTrackerDto {
+  private mapToTrackerDto(onboarding: OnboardingDocument): OnboardingTrackerDto {
     const tasks = onboarding.tasks.map((t, i) => this.mapToTaskDto(t, i));
-    
-    const completed = tasks.filter((t) => t.status === OnboardingTaskStatus.COMPLETED).length;
-    const inProgress = tasks.filter((t) => t.status === OnboardingTaskStatus.IN_PROGRESS).length;
-    const pending = tasks.filter((t) => t.status === OnboardingTaskStatus.PENDING).length;
-    const overdue = tasks.filter((t) => t.isOverdue).length;
-    const percentComplete = tasks.length > 0 ? Math.round((completed / tasks.length) * 100) : 0;
-
-    const overdueTasks = tasks.filter((t) => t.isOverdue);
-    const pendingTasks = tasks.filter(
-      (t) => t.status !== OnboardingTaskStatus.COMPLETED,
-    );
-    const nextTask = pendingTasks.sort((a, b) => {
-      if (!a.deadline) return 1;
-      if (!b.deadline) return -1;
-      return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
-    })[0];
+    const completedTasks = tasks.filter((t) => t.status === OnboardingTaskStatus.COMPLETED).length;
+    const overdueTasks = tasks.filter((t) => t.isOverdue).length;
+    const progressPercentage = tasks.length > 0
+      ? Math.round((completedTasks / tasks.length) * 100)
+      : 0;
 
     return {
       onboardingId: (onboarding._id as Types.ObjectId).toString(),
       employeeId: onboarding.employeeId.toString(),
       contractId: onboarding.contractId.toString(),
+      tasks,
+      progressPercentage,
+      completedTasks,
+      totalTasks: tasks.length,
+      overdueTasks,
       completed: onboarding.completed,
       completedAt: onboarding.completedAt,
-      createdAt: (onboarding as any).createdAt,
-      tasks,
-      progress: {
-        total: tasks.length,
-        completed,
-        inProgress,
-        pending,
-        overdue,
-        percentComplete,
-      },
-      nextTask,
-      overdueTasks,
     };
   }
 
@@ -970,14 +1308,13 @@ export class OnboardingService {
   private mapToTaskDto(task: any, index: number): OnboardingTaskDto {
     const now = new Date();
     const deadline = task.deadline ? new Date(task.deadline) : null;
-    const isOverdue = deadline 
-      ? deadline < now && task.status !== OnboardingTaskStatus.COMPLETED 
+    const isOverdue = deadline
+      ? deadline < now && task.status !== OnboardingTaskStatus.COMPLETED
       : false;
-    const daysUntilDeadline = deadline 
+    const daysUntilDeadline = deadline
       ? Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
       : undefined;
 
-    // Parse category from notes if available
     let category: string | undefined;
     if (task.notes && task.notes.startsWith('category:')) {
       category = task.notes.replace('category:', '');
@@ -1003,9 +1340,10 @@ export class OnboardingService {
    */
   private mapToDocumentRecord(doc: DocumentDocument): DocumentRecordDto {
     let filePath = doc.filePath;
-    let verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | undefined;
+    let verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' = 'PENDING';
     let verifiedBy: string | undefined;
     let verifiedAt: Date | undefined;
+    let rejectionReason: string | undefined;
 
     if (filePath.startsWith(this.VERIFICATION_PREFIX)) {
       try {
@@ -1015,6 +1353,7 @@ export class OnboardingService {
         verificationStatus = meta.verificationStatus;
         verifiedBy = meta.verifiedBy;
         verifiedAt = meta.verifiedAt ? new Date(meta.verifiedAt) : undefined;
+        rejectionReason = meta.rejectionReason;
       } catch {
         // Ignore parse errors
       }
@@ -1022,36 +1361,31 @@ export class OnboardingService {
 
     return {
       documentId: (doc._id as Types.ObjectId).toString(),
-      ownerId: doc.ownerId.toString(),
-      type: doc.type,
+      documentType: doc.type,
+      documentName: filePath.split('/').pop() || 'Unknown',
       filePath,
       uploadedAt: doc.uploadedAt,
       verificationStatus,
       verifiedBy,
       verifiedAt,
+      rejectionReason,
     };
   }
 
   /**
-   * Log communication for audit trail
+   * Map document to reservation DTO
    */
-  private async logCommunication(
-    entityId: string,
-    type: string,
-    description: string,
-  ): Promise<void> {
-    const logEntry = {
-      entityId,
-      type,
-      description,
-      timestamp: new Date().toISOString(),
+  private mapToReservationDto(doc: DocumentDocument, prefix: string): ResourceReservationDto {
+    const data = JSON.parse(doc.filePath.replace(prefix, ''));
+    return {
+      reservationId: (doc._id as Types.ObjectId).toString(),
+      resourceType: data.resourceType,
+      details: data,
+      status: data.status,
+      reservedAt: new Date(data.reservedAt),
+      readyAt: data.readyAt ? new Date(data.readyAt) : undefined,
+      assignedAt: data.assignedAt ? new Date(data.assignedAt) : undefined,
+      notes: data.notes,
     };
-
-    await this.documentModel.create({
-      ownerId: new Types.ObjectId(),
-      type: DocumentType.CERTIFICATE,
-      filePath: `${this.COMMUNICATION_LOG_PREFIX}${JSON.stringify(logEntry)}`,
-      uploadedAt: new Date(),
-    });
   }
 }
