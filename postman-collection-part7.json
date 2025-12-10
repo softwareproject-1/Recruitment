@@ -1,0 +1,337 @@
+[
+  {
+    "name": "14. Offboarding - Termination",
+    "item": [
+    {
+      "name": "Submit Resignation",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    const response = pm.response.json();",
+              "    pm.collectionVariables.set('terminationId', response._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"employeeId\": \"employee-id-here\",\n  \"resignationDate\": \"2024-02-01T00:00:00.000Z\",\n  \"lastWorkingDate\": \"2024-03-01T00:00:00.000Z\",\n  \"reason\": \"Career Growth\",\n  \"feedback\": \"Great company culture, learned a lot\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/resignations",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "resignations"]
+        }
+      }
+    },
+    {
+      "name": "Initiate Termination",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    const response = pm.response.json();",
+              "    pm.collectionVariables.set('terminationId', response._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"employeeId\": \"employee-id-here\",\n  \"terminationType\": \"CompanyInitiated\",\n  \"reason\": \"Performance Issues\",\n  \"effectiveDate\": \"2024-02-28T00:00:00.000Z\",\n  \"initiatedBy\": \"hr.director@example.com\",\n  \"notes\": \"Performance improvement plan not met\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/terminations",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "terminations"]
+        }
+      }
+    },
+    {
+      "name": "Get Termination Request",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/terminations/{{terminationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "terminations", "{{terminationId}}"]
+        }
+      }
+    },
+    {
+      "name": "Review Termination",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reviewedBy\": \"hr.manager@example.com\",\n  \"approved\": true,\n  \"comments\": \"Termination approved after review\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/terminations/{{terminationId}}/review",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "terminations", "{{terminationId}}", "review"]
+        }
+      }
+    },
+    {
+      "name": "Get All Terminations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/terminations",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "terminations"]
+        }
+      }
+    },
+    {
+      "name": "Get Terminations by Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/terminations/status/Pending",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "terminations", "status", "Pending"]
+        }
+      }
+    }
+  ]
+},
+{
+  "name": "15. Offboarding - Clearance",
+  "item": [
+    {
+      "name": "Initialize Clearance Checklist",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"terminationRequestId\": \"{{terminationId}}\",\n  \"departments\": [\"IT\", \"HR\", \"Finance\", \"Facilities\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/clearance-checklists",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "clearance-checklists"]
+        }
+      }
+    },
+    {
+      "name": "Get Clearance Checklist",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/clearance-checklists/termination/{{terminationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "clearance-checklists", "termination", "{{terminationId}}"]
+        }
+      }
+    },
+    {
+      "name": "Department Sign-off",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"department\": \"IT\",\n  \"signedOffBy\": \"it.manager@example.com\",\n  \"notes\": \"All IT equipment returned\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/clearance-checklists/:checklistId/sign-off",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "clearance-checklists", ":checklistId", "sign-off"]
+        }
+      }
+    },
+    {
+      "name": "Get Clearance Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/clearance-checklists/:checklistId/status",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "clearance-checklists", ":checklistId", "status"]
+        }
+      }
+    }
+  ]
+},
+{
+  "name": "16. Offboarding - Access & Settlement",
+  "item": [
+    {
+      "name": "Revoke IT Access",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"terminationRequestId\": \"{{terminationId}}\",\n  \"systems\": [\"Email\", \"VPN\", \"GitHub\", \"Jira\"],\n  \"effectiveDate\": \"2024-02-28T17:00:00.000Z\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/access-revocation",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "access-revocation"]
+        }
+      }
+    },
+    {
+      "name": "Get Access Revocation Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/access-revocation/{{terminationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "access-revocation", "{{terminationId}}"]
+        }
+      }
+    },
+    {
+      "name": "Update Access Revocation",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"Completed\",\n  \"completedBy\": \"it.admin@example.com\",\n  \"notes\": \"All access revoked successfully\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/access-revocation/:revocationId",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "access-revocation", ":revocationId"]
+        }
+      }
+    },
+    {
+      "name": "Calculate Final Settlement",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"terminationRequestId\": \"{{terminationId}}\",\n  \"lastWorkingDate\": \"2024-02-28T00:00:00.000Z\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/final-settlement/calculate",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "final-settlement", "calculate"]
+        }
+      }
+    },
+    {
+      "name": "Get Final Settlement",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/final-settlement/{{terminationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "final-settlement", "{{terminationId}}"]
+        }
+      }
+    },
+    {
+      "name": "Process Final Settlement",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"approved\": true,\n  \"approvedBy\": \"finance.manager@example.com\",\n  \"paymentDate\": \"2024-03-05T00:00:00.000Z\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/final-settlement/:settlementId/process",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "final-settlement", ":settlementId", "process"]
+        }
+      }
+    },
+    {
+      "name": "Complete Offboarding",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"completedBy\": \"hr.admin@example.com\",\n  \"notes\": \"All offboarding tasks completed\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/offboarding/complete/{{terminationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["offboarding", "complete", "{{terminationId}}"]
+        }
+      }
+    }
+  ]
+  }
+]

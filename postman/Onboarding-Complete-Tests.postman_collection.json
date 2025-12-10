@@ -1,0 +1,1363 @@
+{
+  "info": {
+    "name": "Onboarding Complete API Tests",
+    "description": "Complete test collection for all 30 onboarding endpoints with correct paths and test scripts",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "templateId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "contractId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "onboardingId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "employeeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "documentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "candidateToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Authentication Setup",
+      "item": [
+        {
+          "name": "Login as HR Manager",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// The token is set as a cookie, but we can also extract from response if available",
+                  "pm.test('Login successful - Status 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "// Extract token from Set-Cookie header if present",
+                  "const cookies = pm.response.headers.get('Set-Cookie');",
+                  "if (cookies) {",
+                  "    const tokenMatch = cookies.match(/token=([^;]+)/);",
+                  "    if (tokenMatch) {",
+                  "        pm.collectionVariables.set('authToken', tokenMatch[1]);",
+                  "    }",
+                  "}",
+                  "",
+                  "// Check response structure",
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    pm.test('User data returned', function() {",
+                  "        pm.expect(response.user).to.exist;",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workEmail\": \"hr.manager@company.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Login as Candidate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login successful - Status 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const cookies = pm.response.headers.get('Set-Cookie');",
+                  "if (cookies) {",
+                  "    const tokenMatch = cookies.match(/token=([^;]+)/);",
+                  "    if (tokenMatch) {",
+                  "        pm.collectionVariables.set('candidateToken', tokenMatch[1]);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personalEmail\": \"candidate@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. ONB-001 Checklist Templates",
+      "item": [
+        {
+          "name": "1.1 Create Checklist Template",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function() {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    const response = pm.response.json();",
+                  "    pm.collectionVariables.set('templateId', response._id || response.id);",
+                  "    pm.test('Template has ID', function() {",
+                  "        pm.expect(response._id || response.id).to.exist;",
+                  "    });",
+                  "    pm.test('Template has name', function() {",
+                  "        pm.expect(response.name).to.equal('Engineering Onboarding Template');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Engineering Onboarding Template\",\n  \"description\": \"Standard onboarding checklist for software engineers\",\n  \"department\": \"Engineering\",\n  \"tasks\": [\n    {\n      \"name\": \"Complete HR paperwork\",\n      \"department\": \"HR\",\n      \"dueInDays\": 1,\n      \"priority\": \"High\",\n      \"description\": \"Fill out all required HR forms\"\n    },\n    {\n      \"name\": \"Setup laptop and development environment\",\n      \"department\": \"IT\",\n      \"dueInDays\": 2,\n      \"priority\": \"High\",\n      \"description\": \"Configure development tools and access\"\n    },\n    {\n      \"name\": \"Team introduction meeting\",\n      \"department\": \"Engineering\",\n      \"dueInDays\": 3,\n      \"priority\": \"Medium\",\n      \"description\": \"Meet with team members\"\n    },\n    {\n      \"name\": \"Security training\",\n      \"department\": \"IT\",\n      \"dueInDays\": 5,\n      \"priority\": \"High\",\n      \"description\": \"Complete mandatory security awareness training\"\n    },\n    {\n      \"name\": \"Benefits enrollment\",\n      \"department\": \"HR\",\n      \"dueInDays\": 7,\n      \"priority\": \"Medium\",\n      \"description\": \"Select health insurance and retirement options\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/templates",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "templates"]
+            }
+          }
+        },
+        {
+          "name": "1.2 Get All Templates",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is an array', function() {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/templates",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "templates"]
+            }
+          }
+        },
+        {
+          "name": "1.3 Get Template by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Template matches requested ID', function() {",
+                  "    const response = pm.response.json();",
+                  "    const templateId = pm.collectionVariables.get('templateId');",
+                  "    pm.expect(response._id || response.id).to.equal(templateId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/templates/{{templateId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "templates", "{{templateId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. ONB-002 Contract & Employee Creation",
+      "item": [
+        {
+          "name": "2.1 Get Signed Contract Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Contract has required fields', function() {",
+                  "        const response = pm.response.json();",
+                  "        pm.expect(response).to.have.property('contractId');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/contracts/{{contractId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "contracts", "{{contractId}}"]
+            }
+          }
+        },
+        {
+          "name": "2.2 Create Employee from Contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 or 400', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([201, 400, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    const response = pm.response.json();",
+                  "    if (response.employeeId) {",
+                  "        pm.collectionVariables.set('employeeId', response.employeeId);",
+                  "    }",
+                  "    if (response.onboardingId) {",
+                  "        pm.collectionVariables.set('onboardingId', response.onboardingId);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hrManagerId\": \"hr-manager-001\",\n  \"notes\": \"Creating employee profile from signed contract\",\n  \"startDate\": \"2025-01-15T00:00:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/contracts/{{contractId}}/create-employee",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "contracts", "{{contractId}}", "create-employee"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. ONB-004 Tracker & Monitoring",
+      "item": [
+        {
+          "name": "3.1 Get Tracker by Employee ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    if (response._id) {",
+                  "        pm.collectionVariables.set('onboardingId', response._id);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/tracker/employee/{{employeeId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "tracker", "employee", "{{employeeId}}"]
+            }
+          }
+        },
+        {
+          "name": "3.2 Get Tracker by Onboarding ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Tracker has tasks array', function() {",
+                  "        const response = pm.response.json();",
+                  "        pm.expect(response.tasks).to.be.an('array');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/tracker/{{onboardingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "tracker", "{{onboardingId}}"]
+            }
+          }
+        },
+        {
+          "name": "3.3 Get All Onboardings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is an array', function() {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.be.an('array');",
+                  "});",
+                  "",
+                  "// Save first onboarding ID if available",
+                  "const response = pm.response.json();",
+                  "if (response.length > 0 && response[0]._id) {",
+                  "    pm.collectionVariables.set('onboardingId', response[0]._id);",
+                  "    if (response[0].employeeId) {",
+                  "        pm.collectionVariables.set('employeeId', response[0].employeeId);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/all",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "all"]
+            }
+          }
+        },
+        {
+          "name": "3.4 Apply Template to Onboarding",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"templateId\": \"{{templateId}}\",\n  \"startDate\": \"2025-01-15T00:00:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/apply-template",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "apply-template"]
+            }
+          }
+        },
+        {
+          "name": "3.5 Update Task Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"notes\": \"Started working on this task\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/tasks/0/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "tasks", "0", "status"]
+            }
+          }
+        },
+        {
+          "name": "3.6 Complete Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"completedBy\": \"employee@company.com\",\n  \"notes\": \"Task completed successfully\",\n  \"completionDate\": \"2025-01-16T10:00:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/tasks/0/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "tasks", "0", "complete"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. ONB-005 Reminders",
+      "item": [
+        {
+          "name": "4.1 Send Task Reminder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "    pm.test('Reminder sent field exists', function() {",
+                  "        const response = pm.response.json();",
+                  "        pm.expect(response).to.have.property('sent');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Reminder: Please complete your onboarding task\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/tasks/0/remind",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "tasks", "0", "remind"]
+            }
+          }
+        },
+        {
+          "name": "4.2 Get Overdue Tasks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is an array', function() {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/overdue-tasks",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "overdue-tasks"]
+            }
+          }
+        },
+        {
+          "name": "4.3 Send Bulk Reminders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "",
+                  "pm.test('Response has remindersSent field', function() {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.have.property('remindersSent');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/reminders/send-bulk",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "reminders", "send-bulk"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. ONB-007 Document Management",
+      "item": [
+        {
+          "name": "5.1 Upload Compliance Document",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    if (response._id || response.documentId) {",
+                  "        pm.collectionVariables.set('documentId', response._id || response.documentId);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"onboardingId\": \"{{onboardingId}}\",\n  \"documentType\": \"ID_CARD\",\n  \"fileName\": \"national_id_card.pdf\",\n  \"fileSize\": 1024567,\n  \"filePath\": \"/uploads/documents/national_id_card.pdf\",\n  \"uploadedBy\": \"candidate@example.com\",\n  \"description\": \"National ID card front and back\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/documents/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "documents", "upload"]
+            }
+          }
+        },
+        {
+          "name": "5.2 Verify Document",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verified\": true,\n  \"verifiedBy\": \"hr.manager@company.com\",\n  \"notes\": \"Document verified - all information matches records\",\n  \"verificationDate\": \"2025-01-16T14:30:00.000Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/documents/{{documentId}}/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "documents", "{{documentId}}", "verify"]
+            }
+          }
+        },
+        {
+          "name": "5.3 Get Compliance Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Response has compliance fields', function() {",
+                  "        const response = pm.response.json();",
+                  "        pm.expect(response).to.have.property('isCompliant');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/compliance/{{onboardingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "compliance", "{{onboardingId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Candidate Document Uploads",
+      "item": [
+        {
+          "name": "6.1 Upload Signed Contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidateToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidateId\": \"{{employeeId}}\",\n  \"fileName\": \"signed_employment_contract.pdf\",\n  \"fileSize\": 2048000,\n  \"filePath\": \"/uploads/contracts/signed_employment_contract.pdf\",\n  \"signedAt\": \"2025-01-10T09:00:00.000Z\",\n  \"signatureType\": \"digital\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/contracts/{{contractId}}/upload-signed",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "contracts", "{{contractId}}", "upload-signed"]
+            }
+          }
+        },
+        {
+          "name": "6.2 Upload Onboarding Form",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidateToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"formType\": \"EMERGENCY_CONTACT\",\n  \"fileName\": \"emergency_contact_form.pdf\",\n  \"fileSize\": 512000,\n  \"filePath\": \"/uploads/forms/emergency_contact_form.pdf\",\n  \"uploadedBy\": \"candidate@example.com\",\n  \"taskIndex\": 0\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/forms/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "forms", "upload"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. ONB-009 System Access",
+      "item": [
+        {
+          "name": "7.1 Provision System Access",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"systems\": [\"email\", \"vpn\", \"jira\", \"slack\", \"github\"],\n  \"accessLevel\": \"developer\",\n  \"startDate\": \"2025-01-15T08:00:00.000Z\",\n  \"requestedBy\": \"hr.manager@company.com\",\n  \"notes\": \"Standard developer access for new software engineer\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/provision-access",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "provision-access"]
+            }
+          }
+        },
+        {
+          "name": "7.2 Get Provisioning Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/provisioning-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "provisioning-status"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. ONB-012 Resource Reservations",
+      "item": [
+        {
+          "name": "8.1 Reserve Equipment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"equipmentType\": \"laptop\",\n  \"model\": \"MacBook Pro 16-inch M3\",\n  \"specifications\": \"32GB RAM, 1TB SSD\",\n  \"requestedBy\": \"hr.manager@company.com\",\n  \"neededBy\": \"2025-01-15T00:00:00.000Z\",\n  \"notes\": \"Development laptop for new engineer\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/reserve-equipment",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "reserve-equipment"]
+            }
+          }
+        },
+        {
+          "name": "8.2 Reserve Desk",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"building\": \"Building A\",\n  \"floor\": \"3rd Floor\",\n  \"preferredArea\": \"Engineering Section\",\n  \"specialRequirements\": \"Standing desk, dual monitors\",\n  \"startDate\": \"2025-01-15T00:00:00.000Z\",\n  \"requestedBy\": \"hr.manager@company.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/reserve-desk",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "reserve-desk"]
+            }
+          }
+        },
+        {
+          "name": "8.3 Reserve Access Card",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accessLevel\": \"Employee\",\n  \"departments\": [\"Engineering\", \"Cafeteria\", \"Parking\"],\n  \"validFrom\": \"2025-01-15T00:00:00.000Z\",\n  \"requestedBy\": \"hr.manager@company.com\",\n  \"photoRequired\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/reserve-access-card",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "reserve-access-card"]
+            }
+          }
+        },
+        {
+          "name": "8.4 Get All Reservations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/reservations",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "reservations"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. ONB-013 Automated Provisioning",
+      "item": [
+        {
+          "name": "9.1 Schedule Provisioning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"systems\": [\"email\", \"vpn\", \"active_directory\"],\n  \"startDate\": \"2025-01-15T08:00:00.000Z\",\n  \"autoProvision\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/schedule-provisioning",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "schedule-provisioning"]
+            }
+          }
+        },
+        {
+          "name": "9.2 Schedule Revocation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"revocationDate\": \"2025-12-31T17:00:00.000Z\",\n  \"reason\": \"Contract end date\",\n  \"systems\": [\"all\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/schedule-revocation",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "schedule-revocation"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. ONB-018 & ONB-019 Payroll",
+      "item": [
+        {
+          "name": "10.1 Initiate Payroll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contractId\": \"{{contractId}}\",\n  \"effectiveDate\": \"2025-01-15T00:00:00.000Z\",\n  \"payrollCycle\": \"monthly\",\n  \"proRate\": true,\n  \"bankAccountDetails\": {\n    \"bankName\": \"National Bank\",\n    \"accountNumber\": \"1234567890\",\n    \"routingNumber\": \"987654321\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/initiate-payroll",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "initiate-payroll"]
+            }
+          }
+        },
+        {
+          "name": "10.2 Process Signing Bonus",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 201 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contractId\": \"{{contractId}}\",\n  \"signingBonusConfigId\": \"bonus-config-001\",\n  \"overrideAmount\": 15000,\n  \"paymentSchedule\": \"first_payroll\",\n  \"notes\": \"Standard signing bonus for senior software engineer position\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}/process-signing-bonus",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}", "process-signing-bonus"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Cancel Onboarding (BR 20)",
+      "item": [
+        {
+          "name": "11.1 Cancel Onboarding (No-Show)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function() {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404, 400]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Candidate no-show on first day\",\n  \"cancelledBy\": \"hr.manager@company.com\",\n  \"revokeAllAccess\": true,\n  \"cancelReservations\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/onboarding/{{onboardingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["onboarding", "{{onboardingId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,236 @@
+[
+  {
+    "name": "5. Interviews",
+    "item": [
+    {
+      "name": "Schedule Interview",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    const response = pm.response.json();",
+              "    pm.collectionVariables.set('interviewId', response._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"applicationId\": \"{{applicationId}}\",\n  \"type\": \"Technical\",\n  \"scheduledDate\": \"2024-02-15T10:00:00.000Z\",\n  \"duration\": 60,\n  \"location\": \"Building A, Room 301\",\n  \"interviewers\": [\n    {\n      \"name\": \"Jane Smith\",\n      \"email\": \"jane.smith@example.com\",\n      \"role\": \"Tech Lead\"\n    }\n  ],\n  \"mode\": \"InPerson\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews"]
+        }
+      }
+    },
+    {
+      "name": "Get All Interviews",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews"]
+        }
+      }
+    },
+    {
+      "name": "Get Interview by ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/{{interviewId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "{{interviewId}}"]
+        }
+      }
+    },
+    {
+      "name": "Update Interview",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"scheduledDate\": \"2024-02-16T14:00:00.000Z\",\n  \"duration\": 90\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/{{interviewId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "{{interviewId}}"]
+        }
+      }
+    },
+    {
+      "name": "Cancel Interview",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Candidate unavailable\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/{{interviewId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "{{interviewId}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "Complete Interview",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/{{interviewId}}/complete",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "{{interviewId}}", "complete"]
+        }
+      }
+    },
+    {
+      "name": "Submit Interview Feedback",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"interviewId\": \"{{interviewId}}\",\n  \"interviewerName\": \"Jane Smith\",\n  \"interviewerEmail\": \"jane.smith@example.com\",\n  \"technicalSkills\": 4,\n  \"communication\": 5,\n  \"problemSolving\": 4,\n  \"cultureFit\": 5,\n  \"overallRating\": 4,\n  \"strengths\": [\"Strong coding skills\", \"Good communication\"],\n  \"weaknesses\": [\"Limited experience with Docker\"],\n  \"recommendation\": \"StrongHire\",\n  \"comments\": \"Excellent candidate, highly recommended\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/feedback",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "feedback"]
+        }
+      }
+    },
+    {
+      "name": "Get Interview Feedback",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/{{interviewId}}/feedback",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "{{interviewId}}", "feedback"]
+        }
+      }
+    },
+    {
+      "name": "Get Interviews by Application",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/application/{{applicationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "application", "{{applicationId}}"]
+        }
+      }
+    },
+    {
+      "name": "Get Interviews by Date Range",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/date-range?startDate=2024-02-01&endDate=2024-02-28",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "date-range"],
+          "query": [
+            {
+              "key": "startDate",
+              "value": "2024-02-01"
+            },
+            {
+              "key": "endDate",
+              "value": "2024-02-28"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Interviews by Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interviews/status/Scheduled",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interviews", "status", "Scheduled"]
+        }
+      }
+    }
+  ]
+  },
+  {
+    "name": "6. Interview Status",
+    "item": [
+    {
+      "name": "Update Interview Status",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"Completed\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interview-status/{{interviewId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interview-status", "{{interviewId}}"]
+        }
+      }
+    },
+    {
+      "name": "Get Interview Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/interview-status/{{interviewId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "interview-status", "{{interviewId}}"]
+        }
+      }
+    }
+  ]
+  }
+]

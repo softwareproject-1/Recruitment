@@ -1,0 +1,383 @@
+[
+  {
+    "name": "7. Offers",
+    "item": [
+    {
+      "name": "Create Offer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    const response = pm.response.json();",
+              "    pm.collectionVariables.set('offerId', response._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"applicationId\": \"{{applicationId}}\",\n  \"position\": \"Software Engineer\",\n  \"department\": \"Engineering\",\n  \"salary\": {\n    \"amount\": 95000,\n    \"currency\": \"USD\",\n    \"frequency\": \"Annual\"\n  },\n  \"benefits\": [\n    \"Health Insurance\",\n    \"401k Matching\",\n    \"Flexible PTO\"\n  ],\n  \"startDate\": \"2024-03-15T00:00:00.000Z\",\n  \"validUntil\": \"2024-02-28T23:59:59.999Z\",\n  \"employmentType\": \"FullTime\",\n  \"workLocation\": \"Hybrid\",\n  \"probationPeriod\": 90,\n  \"signingBonus\": 10000\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers"]
+        }
+      }
+    },
+    {
+      "name": "Get All Offers",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers"]
+        }
+      }
+    },
+    {
+      "name": "Get Offer by ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}"]
+        }
+      }
+    },
+    {
+      "name": "Update Offer",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"salary\": {\n    \"amount\": 100000,\n    \"currency\": \"USD\",\n    \"frequency\": \"Annual\"\n  },\n  \"signingBonus\": 15000\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}"]
+        }
+      }
+    },
+    {
+      "name": "Approve Offer",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"approvedBy\": \"hiring.manager@example.com\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}/approve",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}", "approve"]
+        }
+      }
+    },
+    {
+      "name": "Send Offer to Candidate",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}/send",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}", "send"]
+        }
+      }
+    },
+    {
+      "name": "Candidate Accept Offer",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}/accept",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}", "accept"]
+        }
+      }
+    },
+    {
+      "name": "Candidate Decline Offer",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Accepted another offer\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}/decline",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}", "decline"]
+        }
+      }
+    },
+    {
+      "name": "Negotiate Offer",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"requestedSalary\": 110000,\n  \"comments\": \"Based on market research and my experience\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}/negotiate",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}", "negotiate"]
+        }
+      }
+    },
+    {
+      "name": "Revoke Offer",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Position no longer available\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/{{offerId}}/revoke",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "{{offerId}}", "revoke"]
+        }
+      }
+    },
+    {
+      "name": "Get Offers by Application",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/application/{{applicationId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "application", "{{applicationId}}"]
+        }
+      }
+    },
+    {
+      "name": "Get Offers by Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/offers/status/Approved",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "offers", "status", "Approved"]
+        }
+      }
+    }
+  ]
+},
+{
+  "name": "8. Contracts",
+  "item": [
+    {
+      "name": "Create Contract",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    const response = pm.response.json();",
+              "    pm.collectionVariables.set('contractId', response._id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"offerId\": \"{{offerId}}\",\n  \"contractType\": \"FullTime\",\n  \"startDate\": \"2024-03-15T00:00:00.000Z\",\n  \"terms\": [\n    \"Employee agrees to 40 hours per week\",\n    \"Non-disclosure agreement applies\",\n    \"90-day probation period\"\n  ],\n  \"confidentialityClauses\": [\n    \"No disclosure of company information\"\n  ],\n  \"nonCompeteClauses\": [\n    \"12-month non-compete after termination\"\n  ]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts"]
+        }
+      }
+    },
+    {
+      "name": "Get All Contracts",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts"]
+        }
+      }
+    },
+    {
+      "name": "Get Contract by ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/{{contractId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "{{contractId}}"]
+        }
+      }
+    },
+    {
+      "name": "Update Contract",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"terms\": [\n    \"Employee agrees to 40 hours per week\",\n    \"Non-disclosure agreement applies\",\n    \"90-day probation period\",\n    \"Remote work allowed 2 days per week\"\n  ]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/{{contractId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "{{contractId}}"]
+        }
+      }
+    },
+    {
+      "name": "Send Contract for Signature",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/{{contractId}}/send-for-signature",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "{{contractId}}", "send-for-signature"]
+        }
+      }
+    },
+    {
+      "name": "Candidate Sign Contract",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/{{contractId}}/candidate-sign",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "{{contractId}}", "candidate-sign"]
+        }
+      }
+    },
+    {
+      "name": "Employer Sign Contract",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"signedBy\": \"hr.director@example.com\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/{{contractId}}/employer-sign",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "{{contractId}}", "employer-sign"]
+        }
+      }
+    },
+    {
+      "name": "Activate Contract",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/{{contractId}}/activate",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "{{contractId}}", "activate"]
+        }
+      }
+    },
+    {
+      "name": "Get Contracts by Offer",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/offer/{{offerId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "offer", "{{offerId}}"]
+        }
+      }
+    },
+    {
+      "name": "Get Contracts by Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/recruitment/contracts/status/Active",
+          "host": ["{{baseUrl}}"],
+          "path": ["recruitment", "contracts", "status", "Active"]
+        }
+      }
+    }
+  ]
+  }
+]
