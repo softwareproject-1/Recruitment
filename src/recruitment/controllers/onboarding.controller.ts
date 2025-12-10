@@ -124,7 +124,7 @@ export class OnboardingController {
   }
 
   /**
-   * POST /onboarding/:onboardingId/apply-template
+   * POST /onboarding/tracker/:onboardingId/apply-template
    * 
    * Apply a template to an existing onboarding.
    * Adds template tasks to the onboarding.
@@ -133,7 +133,7 @@ export class OnboardingController {
    * @param body - Template ID and start date
    * @returns OnboardingTrackerDto - Updated onboarding
    */
-  @Post(':onboardingId/apply-template')
+  @Post('tracker/:onboardingId/apply-template')
   @Roles(SystemRole.HR_MANAGER)
   async applyTemplateToOnboarding(
     @Param('onboardingId') onboardingId: string,

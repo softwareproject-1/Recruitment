@@ -1,0 +1,240 @@
+[
+  {
+    "name": "12. Onboarding - IT & Resources",
+    "item": [
+    {
+      "name": "Provision IT Access",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"onboardingId\": \"{{onboardingId}}\",\n  \"employeeEmail\": \"john.doe@example.com\",\n  \"systems\": [\"Email\", \"VPN\", \"GitHub\", \"Jira\"],\n  \"accessLevel\": \"Standard\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/it-provisioning",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "it-provisioning"]
+        }
+      }
+    },
+    {
+      "name": "Get IT Provisioning Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/it-provisioning/{{onboardingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "it-provisioning", "{{onboardingId}}"]
+        }
+      }
+    },
+    {
+      "name": "Update IT Provisioning",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"Completed\",\n  \"completedBy\": \"it.admin@example.com\",\n  \"notes\": \"All systems provisioned successfully\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/it-provisioning/:provisioningId",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "it-provisioning", ":provisioningId"]
+        }
+      }
+    },
+    {
+      "name": "Reserve Workspace",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"onboardingId\": \"{{onboardingId}}\",\n  \"workspaceType\": \"Desk\",\n  \"location\": \"Building A, Floor 3\",\n  \"equipment\": [\"Laptop\", \"Monitor\", \"Keyboard\", \"Mouse\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/workspace-reservations",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "workspace-reservations"]
+        }
+      }
+    },
+    {
+      "name": "Get Workspace Reservations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/workspace-reservations/{{onboardingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "workspace-reservations", "{{onboardingId}}"]
+        }
+      }
+    },
+    {
+      "name": "Update Workspace Reservation",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"Confirmed\",\n  \"notes\": \"Desk assigned and equipment ready\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/workspace-reservations/:reservationId",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "workspace-reservations", ":reservationId"]
+        }
+      }
+    }
+  ]
+},
+{
+  "name": "13. Onboarding - Payroll & Training",
+  "item": [
+    {
+      "name": "Initiate Payroll Setup",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"onboardingId\": \"{{onboardingId}}\",\n  \"employeeId\": \"employee-id-here\",\n  \"bankDetails\": {\n    \"accountNumber\": \"1234567890\",\n    \"routingNumber\": \"987654321\",\n    \"bankName\": \"Example Bank\"\n  },\n  \"taxInformation\": {\n    \"w4Form\": \"submitted\",\n    \"taxExemptions\": 1\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/payroll-initiation",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "payroll-initiation"]
+        }
+      }
+    },
+    {
+      "name": "Get Payroll Setup Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/payroll-initiation/{{onboardingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "payroll-initiation", "{{onboardingId}}"]
+        }
+      }
+    },
+    {
+      "name": "Process Signing Bonus",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"onboardingId\": \"{{onboardingId}}\",\n  \"amount\": 10000,\n  \"currency\": \"USD\",\n  \"paymentDate\": \"2024-03-15T00:00:00.000Z\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/signing-bonus",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "signing-bonus"]
+        }
+      }
+    },
+    {
+      "name": "Get Signing Bonus Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/signing-bonus/{{onboardingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "signing-bonus", "{{onboardingId}}"]
+        }
+      }
+    },
+    {
+      "name": "Schedule Training",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"onboardingId\": \"{{onboardingId}}\",\n  \"trainingType\": \"Technical\",\n  \"trainingName\": \"NestJS Fundamentals\",\n  \"scheduledDate\": \"2024-03-20T09:00:00.000Z\",\n  \"duration\": 240,\n  \"instructor\": \"Senior Developer\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/training",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "training"]
+        }
+      }
+    },
+    {
+      "name": "Get Training Schedule",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/training/{{onboardingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "training", "{{onboardingId}}"]
+        }
+      }
+    },
+    {
+      "name": "Complete Onboarding",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"completedBy\": \"hr.admin@example.com\",\n  \"notes\": \"All onboarding tasks completed successfully\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/onboarding/complete/{{onboardingId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["onboarding", "complete", "{{onboardingId}}"]
+        }
+      }
+    }
+  ]
+}
+]
