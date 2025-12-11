@@ -138,9 +138,7 @@ export class RecruitmentController {
     @Param('id') id: string,
     @Body() dto: UpdateJobRequisitionDto,
   ) {
-    const requisition = await this.recruitmentService.getJobRequisitionById(id);
-    Object.assign(requisition, dto);
-    return requisition.save();
+    return this.recruitmentService.updateJobRequisition(id, dto);
   }
 
   // ==================== REC-007: Applications ====================
