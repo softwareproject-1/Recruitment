@@ -21,9 +21,6 @@ export class ApplicationStatusHistory {
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   changedBy: Types.ObjectId;
-
-  @Prop()
-  notes?: string;
 }
 
 export type ApplicationStatusHistoryDocument =
