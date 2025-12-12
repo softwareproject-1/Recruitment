@@ -1,0 +1,277 @@
+﻿### Offboarding API - Complete Route Collection
+### Base URL: http://localhost:3000
+
+### ============================================================
+### Variables
+### ============================================================
+### @employeeId = 692c70b54150cad857799535
+
+### ============================================================
+### OFF-001: Termination Review Endpoints
+### ============================================================
+
+### 1.1 Get Employee Performance Data
+GET http://localhost:3000/recruitment/offboarding/termination/employee/692c70b54150cad857799535/performance
+
+
+### 1.2 Initiate Termination Review (HR)
+POST http://localhost:3000/recruitment/offboarding/termination/review
+Content-Type: application/json
+
+{
+  "employeeId": "692c70b54150cad857799535",
+  "contractId": "693600000000000000000001",
+  "reason": "Performance issues - consistently below expectations",
+  "initiator": "hr",
+  "comments": "Multiple warnings issued, no improvement observed",
+  "notifyUserId": "{{hrManagerId}}"
+}
+
+
+### 1.3 Get Termination by ID
+GET http://localhost:3000/recruitment/offboarding/termination/{{terminationId}}
+
+
+### 1.4 Get Terminations by Employee
+GET http://localhost:3000/recruitment/offboarding/termination/employee/{{employeeId}}
+
+
+### 1.5 Get Pending Terminations
+GET http://localhost:3000/recruitment/offboarding/termination/pending
+
+
+### 1.6 Update Termination Status (Approve)
+PATCH http://localhost:3000/recruitment/offboarding/termination/{{terminationId}}/status
+Content-Type: application/json
+
+{
+  "status": "approved",
+  "comments": "Approved by HR Director after review",
+  "terminationDate": "2025-12-31T00:00:00.000Z"
+}
+
+
+### ============================================================
+### OFF-018/019: Employee Resignation Endpoints
+### ============================================================
+
+### 2.1 Create Resignation Request (Employee)
+POST http://localhost:3000/recruitment/offboarding/resignation
+Content-Type: application/json
+
+{
+  "employeeId": "{{employeeId}}",
+  "contractId": "{{contractId}}",
+  "reason": "Better career opportunity",
+  "requestedLastDay": "2025-12-31T00:00:00.000Z",
+  "comments": "Thank you for the opportunity. Two weeks notice provided.",
+  "hrManagerId": "{{hrManagerId}}"
+}
+
+
+### 2.2 Get Resignation Status (Employee)
+GET http://localhost:3000/recruitment/offboarding/resignation/{{resignationId}}?employeeId={{employeeId}}
+
+
+### 2.3 Get My Resignations (Employee)
+GET http://localhost:3000/recruitment/offboarding/resignation/my?employeeId={{employeeId}}
+
+
+### 2.4 Review Resignation (HR Approve)
+PATCH http://localhost:3000/recruitment/offboarding/resignation/{{resignationId}}/review
+Content-Type: application/json
+
+{
+  "status": "approved",
+  "hrComments": "Resignation accepted. We wish you the best in your future endeavors.",
+  "approvedLastDay": "2025-12-31T00:00:00.000Z"
+}
+
+
+### ============================================================
+### OFF-006: Offboarding Checklist Endpoints
+### ============================================================
+
+### 3.1 Create Offboarding Checklist
+POST http://localhost:3000/recruitment/offboarding/checklist
+Content-Type: application/json
+
+{
+  "terminationId": "{{terminationId}}",
+  "departments": ["IT", "Finance", "Facilities", "HR", "Line Manager"],
+  "hrManagerId": "{{hrManagerId}}"
+}
+
+
+### 3.2 Add Equipment to Checklist
+POST http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/equipment
+Content-Type: application/json
+
+{
+  "equipment": [
+    {
+      "name": "MacBook Pro 16-inch",
+      "equipmentId": "{{equipmentId}}"
+    },
+    {
+      "name": "iPhone 14 Pro"
+    },
+    {
+      "name": "External Monitor - Dell 27"
+    },
+    {
+      "name": "Wireless Keyboard & Mouse"
+    }
+  ]
+}
+
+
+### 3.3 Get Checklist by Termination
+GET http://localhost:3000/recruitment/offboarding/checklist/termination/{{terminationId}}
+
+
+### ============================================================
+### OFF-010: Department Clearance Sign-off Endpoints
+### ============================================================
+
+### 4.1 IT Department Sign-Off
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/signoff?userId={{hrManagerId}}
+Content-Type: application/json
+
+{
+  "department": "IT",
+  "status": "approved",
+  "comments": "All IT equipment returned. System access to be revoked on last day."
+}
+
+
+### 4.2 Finance Department Sign-Off
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/signoff?userId={{hrManagerId}}
+Content-Type: application/json
+
+{
+  "department": "Finance",
+  "status": "approved",
+  "comments": "No outstanding advances or loans. Ready for final settlement."
+}
+
+
+### 4.3 Facilities Department Sign-Off
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/signoff?userId={{hrManagerId}}
+Content-Type: application/json
+
+{
+  "department": "Facilities",
+  "status": "approved",
+  "comments": "Desk cleared. Keys and parking pass returned."
+}
+
+
+### 4.4 HR Department Sign-Off
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/signoff?userId={{hrManagerId}}
+Content-Type: application/json
+
+{
+  "department": "HR",
+  "status": "approved",
+  "comments": "Exit interview completed. All HR paperwork finalized."
+}
+
+
+### 4.5 Line Manager Sign-Off
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/signoff?userId={{hrManagerId}}
+Content-Type: application/json
+
+{
+  "department": "Line Manager",
+  "status": "approved",
+  "comments": "Knowledge transfer completed. All handover tasks done."
+}
+
+
+### 4.6 Update Equipment Return
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/equipment
+Content-Type: application/json
+
+{
+  "equipmentId": "{{equipmentId}}",
+  "returned": true,
+  "condition": "Good condition - minor wear"
+}
+
+
+### 4.7 Update Access Card Return
+PATCH http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/access-card
+Content-Type: application/json
+
+{
+  "returned": true
+}
+
+
+### 4.8 Check Clearance Complete
+GET http://localhost:3000/recruitment/offboarding/checklist/{{checklistId}}/complete
+
+
+### ============================================================
+### OFF-007: Access Revocation Endpoints
+### ============================================================
+
+### 5.1 Schedule Access Revocation
+POST http://localhost:3000/recruitment/offboarding/access/schedule-revocation
+Content-Type: application/json
+
+{
+  "employeeId": "{{employeeId}}",
+  "revocationDate": "2025-12-31T23:59:59.000Z",
+  "terminationId": "{{terminationId}}"
+}
+
+
+### 5.2 Revoke Access Immediately
+POST http://localhost:3000/recruitment/offboarding/access/revoke-immediate
+Content-Type: application/json
+
+{
+  "employeeId": "{{employeeId}}",
+  "reason": "termination",
+  "terminationId": "{{terminationId}}"
+}
+
+
+### 5.3 Get Scheduled Revocations
+GET http://localhost:3000/recruitment/offboarding/access/scheduled-revocations
+
+
+### ============================================================
+### OFF-013: Final Settlement Endpoints
+### ============================================================
+
+### 6.1 Get Leave Balance for Settlement
+GET http://localhost:3000/recruitment/offboarding/settlement/employee/{{employeeId}}/leave-balance
+
+
+### 6.2 Get Employee Offboarding Context
+GET http://localhost:3000/recruitment/offboarding/settlement/employee/{{employeeId}}/context
+
+
+### 6.3 Get Termination for Settlement
+GET http://localhost:3000/recruitment/offboarding/settlement/termination/{{terminationId}}
+
+
+### 6.4 Get Terminations Pending Settlement
+GET http://localhost:3000/recruitment/offboarding/settlement/pending
+
+
+### 6.5 Get Complete Settlement Data
+GET http://localhost:3000/recruitment/offboarding/settlement/{{terminationId}}/complete
+
+
+### 6.6 Trigger Final Settlement
+POST http://localhost:3000/recruitment/offboarding/settlement/{{terminationId}}/trigger
+Content-Type: application/json
+
+{
+  "triggeredBy": "{{hrManagerId}}",
+  "notes": "All clearances complete. Proceeding with final settlement calculation."
+}
