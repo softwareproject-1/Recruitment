@@ -1,12 +1,14 @@
 import axios from 'axios';
 
 // Create axios instance with default config
+// Frontend runs on 3001, Backend API runs on 3000
 const axiosInstance = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
+  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000',
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
   },
+  withCredentials: true, // Required for httpOnly cookies (JWT auth)
 });
 
 // Request interceptor to add auth token
