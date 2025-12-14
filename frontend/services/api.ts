@@ -86,44 +86,6 @@ export const recruitmentApi = {
       axios.get(`/recruitment/stages/${stage}/progress`),
   },
 
-  // ----- REC-004: Hiring Process Templates (CRUD) -----
-  processTemplates: {
-    create: (data: { 
-      templateName: string; 
-      departmentId?: string; 
-      isDefault?: boolean; 
-      description?: string;
-      stages: Array<{ stageName: string; progressPercentage: number; order: number; description?: string }>; 
-      createdBy?: string;
-    }) =>
-      axios.post('/recruitment/process-templates', data),
-    
-    getAll: (params?: { departmentId?: string; isActive?: boolean }) =>
-      axios.get('/recruitment/process-templates', { params }),
-    
-    getDefault: () =>
-      axios.get('/recruitment/process-templates/default'),
-    
-    getById: (id: string) =>
-      axios.get(`/recruitment/process-templates/${id}`),
-    
-    update: (id: string, data: { 
-      templateName?: string; 
-      departmentId?: string; 
-      isDefault?: boolean; 
-      isActive?: boolean;
-      description?: string;
-      stages?: Array<{ stageName: string; progressPercentage: number; order: number; description?: string }>; 
-    }) =>
-      axios.patch(`/recruitment/process-templates/${id}`, data),
-    
-    delete: (id: string) =>
-      axios.delete(`/recruitment/process-templates/${id}`),
-    
-    setDefault: (id: string) =>
-      axios.post(`/recruitment/process-templates/${id}/set-default`),
-  },
-
   // ----- REC-023: Job Requisitions -----
   jobs: {
     create: (data: { requisitionId: string; templateId?: string; openings: number; location?: string; hiringManagerId: string; expiryDate?: string }) =>

@@ -59,8 +59,6 @@ import {
   SystemProvisioning,
   HiringStage,
   Referral,
-  HiringProcessTemplate,
-  HiringStageDefinition,
 } from '../../lib/types';
 
 // Map backend stage/status to UI column
@@ -219,24 +217,6 @@ export default function Recruitment() {
     panelIds: '',
   });
 
-  // REC-004: Hiring Process Template CRUD
-  const [processTemplates, setProcessTemplates] = useState<HiringProcessTemplate[]>([]);
-  const [isProcessTemplateModalOpen, setIsProcessTemplateModalOpen] = useState(false);
-  const [editingProcessTemplate, setEditingProcessTemplate] = useState<HiringProcessTemplate | null>(null);
-  const [processTemplateForm, setProcessTemplateForm] = useState({
-    templateName: '',
-    departmentId: '',
-    description: '',
-    isDefault: false,
-    stages: [] as Array<{ stageName: string; progressPercentage: number; order: number; description: string }>,
-  });
-  const [newStageForm, setNewStageForm] = useState({
-    stageName: '',
-    progressPercentage: 25,
-    order: 1,
-    description: '',
-  });
-
   // Onboarding States
   const [onboardingTab, setOnboardingTab] = useState<'tracker' | 'templates' | 'documents' | 'resources'>('tracker');
   const [onboardings, setOnboardings] = useState<OnboardingTracker[]>([]);
@@ -355,16 +335,6 @@ export default function Recruitment() {
     }
   }, []);
 
-  // REC-004: Fetch Hiring Process Templates
-  const fetchProcessTemplates = useCallback(async () => {
-    try {
-      const response = await recruitmentApi.processTemplates.getAll();
-      setProcessTemplates(response.data);
-    } catch (err) {
-      // Silently fail if backend is not running
-    }
-  }, []);
-
   // REC-030: Fetch Referral Applications
   const fetchReferrals = useCallback(async () => {
     try {
@@ -417,7 +387,6 @@ export default function Recruitment() {
         fetchInterviews(),
         fetchOffers(),
         fetchHiringStages(),
-        fetchProcessTemplates(),
       ]);
       // Fetch referrals after applications are loaded to properly mark them
       await fetchReferrals();
@@ -429,7 +398,7 @@ export default function Recruitment() {
     } finally {
       setIsLoading(false);
     }
-  }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers, fetchHiringStages, fetchReferrals, fetchProcessTemplates]);
+  }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers, fetchHiringStages, fetchReferrals]);
 
   const refreshOnboardingData = useCallback(async () => {
     setIsLoading(true);
@@ -862,141 +831,6 @@ export default function Recruitment() {
       console.error('Failed to assign panel:', err);
       setError(err.response?.data?.message || 'Failed to assign panel');
     }
-  };
-
-  // REC-004: Create Hiring Process Template
-  const handleCreateProcessTemplate = async () => {
-    if (!processTemplateForm.templateName || processTemplateForm.stages.length === 0) {
-      setError('Template name and at least one stage are required');
-      return;
-    }
-    try {
-      await recruitmentApi.processTemplates.create({
-        templateName: processTemplateForm.templateName,
-        departmentId: processTemplateForm.departmentId || undefined,
-        description: processTemplateForm.description || undefined,
-        isDefault: processTemplateForm.isDefault,
-        stages: processTemplateForm.stages,
-        createdBy: user?.id,
-      });
-      setIsProcessTemplateModalOpen(false);
-      resetProcessTemplateForm();
-      await fetchProcessTemplates();
-      alert('Hiring process template created successfully!');
-    } catch (err: any) {
-      console.error('Failed to create process template:', err);
-      setError(err.response?.data?.message || 'Failed to create process template');
-    }
-  };
-
-  // REC-004: Update Hiring Process Template
-  const handleUpdateProcessTemplate = async () => {
-    if (!editingProcessTemplate) return;
-    if (!processTemplateForm.templateName || processTemplateForm.stages.length === 0) {
-      setError('Template name and at least one stage are required');
-      return;
-    }
-    try {
-      await recruitmentApi.processTemplates.update(editingProcessTemplate._id, {
-        templateName: processTemplateForm.templateName,
-        departmentId: processTemplateForm.departmentId || undefined,
-        description: processTemplateForm.description || undefined,
-        isDefault: processTemplateForm.isDefault,
-        stages: processTemplateForm.stages,
-      });
-      setIsProcessTemplateModalOpen(false);
-      setEditingProcessTemplate(null);
-      resetProcessTemplateForm();
-      await fetchProcessTemplates();
-      alert('Hiring process template updated successfully!');
-    } catch (err: any) {
-      console.error('Failed to update process template:', err);
-      setError(err.response?.data?.message || 'Failed to update process template');
-    }
-  };
-
-  // REC-004: Delete Hiring Process Template
-  const handleDeleteProcessTemplate = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this hiring process template?')) return;
-    try {
-      await recruitmentApi.processTemplates.delete(id);
-      await fetchProcessTemplates();
-      alert('Hiring process template deleted successfully!');
-    } catch (err: any) {
-      console.error('Failed to delete process template:', err);
-      setError(err.response?.data?.message || 'Failed to delete process template');
-    }
-  };
-
-  // REC-004: Set Default Process Template
-  const handleSetDefaultProcessTemplate = async (id: string) => {
-    try {
-      await recruitmentApi.processTemplates.setDefault(id);
-      await fetchProcessTemplates();
-      alert('Template set as default!');
-    } catch (err: any) {
-      console.error('Failed to set default template:', err);
-      setError(err.response?.data?.message || 'Failed to set default template');
-    }
-  };
-
-  // REC-004: Add Stage to Form
-  const handleAddStageToForm = () => {
-    if (!newStageForm.stageName) {
-      setError('Stage name is required');
-      return;
-    }
-    const newStage = {
-      stageName: newStageForm.stageName,
-      progressPercentage: newStageForm.progressPercentage,
-      order: processTemplateForm.stages.length + 1,
-      description: newStageForm.description,
-    };
-    setProcessTemplateForm(prev => ({
-      ...prev,
-      stages: [...prev.stages, newStage].sort((a, b) => a.order - b.order),
-    }));
-    setNewStageForm({ stageName: '', progressPercentage: 25, order: 1, description: '' });
-    setError(null);
-  };
-
-  // REC-004: Remove Stage from Form
-  const handleRemoveStageFromForm = (index: number) => {
-    setProcessTemplateForm(prev => ({
-      ...prev,
-      stages: prev.stages.filter((_, i) => i !== index).map((s, i) => ({ ...s, order: i + 1 })),
-    }));
-  };
-
-  // REC-004: Edit Existing Process Template
-  const handleEditProcessTemplate = (template: HiringProcessTemplate) => {
-    setEditingProcessTemplate(template);
-    setProcessTemplateForm({
-      templateName: template.templateName,
-      departmentId: template.departmentId || '',
-      description: template.description || '',
-      isDefault: template.isDefault,
-      stages: template.stages.map(s => ({
-        stageName: s.stageName,
-        progressPercentage: s.progressPercentage,
-        order: s.order,
-        description: s.description || '',
-      })),
-    });
-    setIsProcessTemplateModalOpen(true);
-  };
-
-  // REC-004: Reset Form
-  const resetProcessTemplateForm = () => {
-    setProcessTemplateForm({
-      templateName: '',
-      departmentId: '',
-      description: '',
-      isDefault: false,
-      stages: [],
-    });
-    setNewStageForm({ stageName: '', progressPercentage: 25, order: 1, description: '' });
-    setEditingProcessTemplate(null);
   };
 
   // Onboarding Handlers
@@ -1871,93 +1705,6 @@ export default function Recruitment() {
                     </div>
                   )}
                 </div>
-              </Card>
-
-              {/* Custom Hiring Process Templates (REC-004 CRUD) */}
-              <Card 
-                title="Hiring Process Templates (REC-004)"
-                action={
-                  <button 
-                    onClick={() => {
-                      resetProcessTemplateForm();
-                      setIsProcessTemplateModalOpen(true);
-                    }}
-                    className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800 flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Create Template
-                  </button>
-                }
-              >
-                <p className="text-sm text-slate-600 mb-4">
-                  HR Managers can create custom hiring process templates with configurable stages and progress percentages.
-                  The default template will be used when no specific template is assigned.
-                </p>
-                
-                {processTemplates.length > 0 ? (
-                  <div className="space-y-4">
-                    {processTemplates.map((template) => (
-                      <div 
-                        key={template._id} 
-                        className={`p-4 border rounded-lg ${template.isDefault ? 'border-blue-300 bg-blue-50' : 'border-slate-200'}`}
-                      >
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center gap-3">
-                            <h4 className="font-semibold text-slate-900">{template.templateName}</h4>
-                            {template.isDefault && (
-                              <span className="px-2 py-0.5 bg-blue-600 text-white text-xs rounded-full">Default</span>
-                            )}
-                            {!template.isActive && (
-                              <span className="px-2 py-0.5 bg-slate-400 text-white text-xs rounded-full">Inactive</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {!template.isDefault && (
-                              <button
-                                onClick={() => handleSetDefaultProcessTemplate(template._id)}
-                                className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
-                                title="Set as Default"
-                              >
-                                <Settings className="w-4 h-4" />
-                              </button>
-                            )}
-                            <button
-                              onClick={() => handleEditProcessTemplate(template)}
-                              className="p-1.5 text-slate-600 hover:bg-slate-100 rounded"
-                              title="Edit Template"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteProcessTemplate(template._id)}
-                              className="p-1.5 text-red-600 hover:bg-red-50 rounded"
-                              title="Delete Template"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                        {template.description && (
-                          <p className="text-sm text-slate-600 mb-3">{template.description}</p>
-                        )}
-                        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
-                          {template.stages.map((stage, idx) => (
-                            <div key={idx} className="p-2 bg-white border border-slate-200 rounded text-center">
-                              <p className="text-xs font-medium text-slate-900 truncate">{stage.stageName}</p>
-                              <p className="text-xs text-slate-500">{stage.progressPercentage}%</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8 text-slate-500">
-                    <Settings className="w-12 h-12 mx-auto mb-2 text-slate-300" />
-                    <p>No custom templates created yet.</p>
-                    <p className="text-sm mt-2">Click &quot;Create Template&quot; to define custom hiring stages.</p>
-                  </div>
-                )}
               </Card>
 
               {/* Display application counts per stage - only active applications */}
@@ -3565,182 +3312,6 @@ export default function Recruitment() {
             </div>
           </div>
         )}
-      </Modal>
-
-      {/* REC-004: Hiring Process Template Modal */}
-      <Modal
-        isOpen={isProcessTemplateModalOpen}
-        onClose={() => {
-          setIsProcessTemplateModalOpen(false);
-          resetProcessTemplateForm();
-        }}
-        title={editingProcessTemplate ? "Edit Hiring Process Template" : "Create Hiring Process Template"}
-        size="lg"
-      >
-        <div className="space-y-4">
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-            <p className="text-sm text-blue-800">
-              <Settings className="w-4 h-4 inline mr-1" />
-              REC-004: Define custom hiring stages with progress percentages. The default template will be used for all new applications.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Template Name *</label>
-              <input
-                type="text"
-                value={processTemplateForm.templateName}
-                onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, templateName: e.target.value }))}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                placeholder="e.g., Engineering Hiring Process"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Department ID (Optional)</label>
-              <input
-                type="text"
-                value={processTemplateForm.departmentId}
-                onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, departmentId: e.target.value }))}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                placeholder="MongoDB ObjectId (optional)"
-              />
-            </div>
-            <div className="flex items-center">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={processTemplateForm.isDefault}
-                  onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, isDefault: e.target.checked }))}
-                  className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
-                />
-                <span className="text-sm font-medium text-slate-700">Set as Default Template</span>
-              </label>
-            </div>
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Description (Optional)</label>
-              <textarea
-                value={processTemplateForm.description}
-                onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, description: e.target.value }))}
-                rows={2}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                placeholder="Describe this hiring process template..."
-              />
-            </div>
-          </div>
-
-          {/* Stages Section */}
-          <div className="border-t border-slate-200 pt-4">
-            <h4 className="font-semibold text-slate-900 mb-3">Hiring Stages *</h4>
-            
-            {/* Add New Stage Form */}
-            <div className="p-3 bg-slate-50 rounded-lg mb-4">
-              <div className="grid grid-cols-4 gap-3">
-                <div className="col-span-2">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Stage Name</label>
-                  <input
-                    type="text"
-                    value={newStageForm.stageName}
-                    onChange={(e) => setNewStageForm(prev => ({ ...prev, stageName: e.target.value }))}
-                    className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
-                    placeholder="e.g., Technical Interview"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Progress %</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={newStageForm.progressPercentage}
-                    onChange={(e) => setNewStageForm(prev => ({ ...prev, progressPercentage: parseInt(e.target.value) || 0 }))}
-                    className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <button
-                    onClick={handleAddStageToForm}
-                    disabled={!newStageForm.stageName}
-                    className="w-full px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Add Stage
-                  </button>
-                </div>
-              </div>
-              <div className="mt-2">
-                <label className="block text-xs font-medium text-slate-600 mb-1">Description (Optional)</label>
-                <input
-                  type="text"
-                  value={newStageForm.description}
-                  onChange={(e) => setNewStageForm(prev => ({ ...prev, description: e.target.value }))}
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
-                  placeholder="What happens in this stage?"
-                />
-              </div>
-            </div>
-
-            {/* Current Stages List */}
-            {processTemplateForm.stages.length > 0 ? (
-              <div className="space-y-2">
-                {processTemplateForm.stages.map((stage, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg">
-                    <div className="flex items-center gap-4">
-                      <span className="w-6 h-6 flex items-center justify-center bg-blue-100 text-blue-700 text-sm font-medium rounded-full">
-                        {stage.order}
-                      </span>
-                      <div>
-                        <p className="font-medium text-slate-900">{stage.stageName}</p>
-                        {stage.description && <p className="text-xs text-slate-500">{stage.description}</p>}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-24 bg-slate-200 rounded-full h-2">
-                          <div 
-                            className="bg-blue-600 h-2 rounded-full" 
-                            style={{ width: `${stage.progressPercentage}%` }}
-                          />
-                        </div>
-                        <span className="text-sm text-slate-600">{stage.progressPercentage}%</span>
-                      </div>
-                      <button
-                        onClick={() => handleRemoveStageFromForm(idx)}
-                        className="p-1 text-red-600 hover:bg-red-50 rounded"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-4 text-slate-500 text-sm">
-                No stages added yet. Add at least one stage above.
-              </div>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
-            <button
-              onClick={() => {
-                setIsProcessTemplateModalOpen(false);
-                resetProcessTemplateForm();
-              }}
-              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={editingProcessTemplate ? handleUpdateProcessTemplate : handleCreateProcessTemplate}
-              disabled={!processTemplateForm.templateName || processTemplateForm.stages.length === 0}
-              className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              <Settings className="w-4 h-4" />
-              {editingProcessTemplate ? 'Update Template' : 'Create Template'}
-            </button>
-          </div>
-        </div>
       </Modal>
 
       {/* Create Checklist Template Modal */}

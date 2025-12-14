@@ -30,8 +30,6 @@ import {
   ApproveOfferDto,
   RespondToOfferDto,
   SignOfferDto,
-  CreateHiringProcessTemplateDto,
-  UpdateHiringProcessTemplateDto,
 } from '../dto';
 
 @Controller('recruitment')
@@ -96,53 +94,6 @@ export class RecruitmentController {
   @Get('stages/:stage/progress')
   getStageProgress(@Param('stage') stage: string) {
     return this.recruitmentService.getStageProgressByName(stage);
-  }
-
-  // ==================== REC-004: Hiring Process Templates (CRUD) ====================
-
-  @Post('process-templates')
-  async createHiringProcessTemplate(@Body() dto: CreateHiringProcessTemplateDto) {
-    return this.recruitmentService.createHiringProcessTemplate(dto);
-  }
-
-  @Get('process-templates')
-  async getAllHiringProcessTemplates(
-    @Query('departmentId') departmentId?: string,
-    @Query('isActive') isActive?: string,
-  ) {
-    return this.recruitmentService.getAllHiringProcessTemplates(
-      departmentId,
-      isActive === 'true' ? true : isActive === 'false' ? false : undefined,
-    );
-  }
-
-  @Get('process-templates/default')
-  async getDefaultHiringProcessTemplate() {
-    return this.recruitmentService.getDefaultHiringProcessTemplate();
-  }
-
-  @Get('process-templates/:id')
-  async getHiringProcessTemplateById(@Param('id') id: string) {
-    return this.recruitmentService.getHiringProcessTemplateById(id);
-  }
-
-  @Patch('process-templates/:id')
-  async updateHiringProcessTemplate(
-    @Param('id') id: string,
-    @Body() dto: UpdateHiringProcessTemplateDto,
-  ) {
-    return this.recruitmentService.updateHiringProcessTemplate(id, dto);
-  }
-
-  @Delete('process-templates/:id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async deleteHiringProcessTemplate(@Param('id') id: string) {
-    await this.recruitmentService.deleteHiringProcessTemplate(id);
-  }
-
-  @Post('process-templates/:id/set-default')
-  async setDefaultHiringProcessTemplate(@Param('id') id: string) {
-    return this.recruitmentService.setDefaultHiringProcessTemplate(id);
   }
 
   // ==================== REC-023: Job Requisitions & Publishing ====================

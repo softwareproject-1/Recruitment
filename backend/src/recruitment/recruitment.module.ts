@@ -27,7 +27,6 @@ import { Document, DocumentSchema } from './models/document.schema';
 import { TerminationRequest, TerminationRequestSchema } from './models/termination-request.schema';
 import { ClearanceChecklist, ClearanceChecklistSchema } from './models/clearance-checklist.schema';
 import { Onboarding, OnboardingSchema } from './models/onboarding.schema';
-import { HiringProcessTemplate, HiringProcessTemplateSchema } from './models/hiring-process-template.schema';
 
 // --- External Models ---
 import { EmployeeProfile, EmployeeProfileSchema } from '../employee-profile/models/employee-profile.schema';
@@ -66,7 +65,6 @@ import { PayrollExecutionModule } from '../payroll-execution/payroll-execution.m
       { name: TerminationRequest.name, schema: TerminationRequestSchema },
       { name: ClearanceChecklist.name, schema: ClearanceChecklistSchema },
       { name: Onboarding.name, schema: OnboardingSchema },
-      { name: HiringProcessTemplate.name, schema: HiringProcessTemplateSchema },
       // External schemas
       { name: EmployeeProfile.name, schema: EmployeeProfileSchema },
       { name: ShiftAssignment.name, schema: ShiftAssignmentSchema },
