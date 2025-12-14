@@ -369,10 +369,11 @@ export default function Recruitment() {
   const fetchReferrals = useCallback(async () => {
     try {
       const response = await recruitmentApi.referrals.getApplications();
-      // The API returns applications that are referrals
       console.log('Fetched referral applications:', response.data);
+      // The backend should return applications with isReferral: true already set
+      // No need to store separately - they're included in the main applications fetch
     } catch (err) {
-      // Silently fail if backend is not running
+      console.error('Failed to fetch referrals:', err);
     }
   }, []);
 
@@ -416,9 +417,10 @@ export default function Recruitment() {
         fetchInterviews(),
         fetchOffers(),
         fetchHiringStages(),
-        fetchReferrals(),
         fetchProcessTemplates(),
       ]);
+      // Fetch referrals after applications are loaded to properly mark them
+      await fetchReferrals();
     } catch (err) {
       // Only show error banner if user manually refreshed (not on initial mount)
       if (!isLoading) {
@@ -719,6 +721,19 @@ export default function Recruitment() {
       const errorMsg = err.response?.data?.message 
         || err.response?.data?.error 
         || 'Failed to cancel interview.';
+      setError(errorMsg);
+    }
+  };
+
+  // Complete an interview
+  const handleCompleteInterview = async (interviewId: string) => {
+    try {
+      await recruitmentApi.interviews.complete(interviewId);
+      await fetchInterviews();
+      alert('Interview marked as completed!');
+    } catch (err: any) {
+      console.error('Failed to complete interview:', err);
+      const errorMsg = err.response?.data?.message || 'Failed to complete interview.';
       setError(errorMsg);
     }
   };
@@ -1715,12 +1730,20 @@ export default function Recruitment() {
                               Feedback
                             </button>
                             {interview.status === 'scheduled' && (
-                              <button 
-                                onClick={() => handleCancelInterview(interview._id)}
-                                className="text-sm text-red-600 hover:text-red-800"
-                              >
-                                Cancel
-                              </button>
+                              <>
+                                <button 
+                                  onClick={() => handleCompleteInterview(interview._id)}
+                                  className="text-sm text-green-600 hover:text-green-800"
+                                >
+                                  Complete
+                                </button>
+                                <button 
+                                  onClick={() => handleCancelInterview(interview._id)}
+                                  className="text-sm text-red-600 hover:text-red-800"
+                                >
+                                  Cancel
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -1854,18 +1877,16 @@ export default function Recruitment() {
               <Card 
                 title="Hiring Process Templates (REC-004)"
                 action={
-                  isHRManager() && (
-                    <button 
-                      onClick={() => {
-                        resetProcessTemplateForm();
-                        setIsProcessTemplateModalOpen(true);
-                      }}
-                      className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800 flex items-center gap-2"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Create Template
-                    </button>
-                  )
+                  <button 
+                    onClick={() => {
+                      resetProcessTemplateForm();
+                      setIsProcessTemplateModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Template
+                  </button>
                 }
               >
                 <p className="text-sm text-slate-600 mb-4">
@@ -1890,33 +1911,31 @@ export default function Recruitment() {
                               <span className="px-2 py-0.5 bg-slate-400 text-white text-xs rounded-full">Inactive</span>
                             )}
                           </div>
-                          {isHRManager() && (
-                            <div className="flex items-center gap-2">
-                              {!template.isDefault && (
-                                <button
-                                  onClick={() => handleSetDefaultProcessTemplate(template._id)}
-                                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
-                                  title="Set as Default"
-                                >
-                                  <Settings className="w-4 h-4" />
-                                </button>
-                              )}
+                          <div className="flex items-center gap-2">
+                            {!template.isDefault && (
                               <button
-                                onClick={() => handleEditProcessTemplate(template)}
-                                className="p-1.5 text-slate-600 hover:bg-slate-100 rounded"
-                                title="Edit Template"
+                                onClick={() => handleSetDefaultProcessTemplate(template._id)}
+                                className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
+                                title="Set as Default"
                               >
-                                <Edit className="w-4 h-4" />
+                                <Settings className="w-4 h-4" />
                               </button>
-                              <button
-                                onClick={() => handleDeleteProcessTemplate(template._id)}
-                                className="p-1.5 text-red-600 hover:bg-red-50 rounded"
-                                title="Delete Template"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          )}
+                            )}
+                            <button
+                              onClick={() => handleEditProcessTemplate(template)}
+                              className="p-1.5 text-slate-600 hover:bg-slate-100 rounded"
+                              title="Edit Template"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteProcessTemplate(template._id)}
+                              className="p-1.5 text-red-600 hover:bg-red-50 rounded"
+                              title="Delete Template"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                         {template.description && (
                           <p className="text-sm text-slate-600 mb-3">{template.description}</p>
@@ -1936,9 +1955,7 @@ export default function Recruitment() {
                   <div className="text-center py-8 text-slate-500">
                     <Settings className="w-12 h-12 mx-auto mb-2 text-slate-300" />
                     <p>No custom templates created yet.</p>
-                    {isHRManager() && (
-                      <p className="text-sm mt-2">Click &quot;Create Template&quot; to define custom hiring stages.</p>
-                    )}
+                    <p className="text-sm mt-2">Click &quot;Create Template&quot; to define custom hiring stages.</p>
                   </div>
                 )}
               </Card>
@@ -2736,9 +2753,6 @@ export default function Recruitment() {
                 <p className="font-medium text-slate-900 font-mono text-lg">
                   {selectedApplication.candidateId ? getIdString(selectedApplication.candidateId).slice(-6).toUpperCase() : 'N/A'}
                 </p>
-                <p className="text-xs text-slate-400 mt-1 break-all">
-                  Full: {selectedApplication.candidateId ? getIdString(selectedApplication.candidateId) : 'Not available'}
-                </p>
               </div>
               <div>
                 <label className="text-sm text-slate-500">Current Stage</label>
@@ -3234,10 +3248,14 @@ export default function Recruitment() {
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Gross Salary *</label>
             <input
-              type="number"
-              min={0}
-              value={offerForm.grossSalary}
-              onChange={(e) => setOfferForm({ ...offerForm, grossSalary: parseFloat(e.target.value) || 0 })}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={offerForm.grossSalary || ''}
+              onChange={(e) => {
+                const val = e.target.value.replace(/[^0-9]/g, '');
+                setOfferForm({ ...offerForm, grossSalary: val === '' ? 0 : parseInt(val, 10) });
+              }}
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               placeholder="e.g., 75000"
             />
@@ -3245,10 +3263,14 @@ export default function Recruitment() {
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Signing Bonus (Optional)</label>
             <input
-              type="number"
-              min={0}
-              value={offerForm.signingBonus}
-              onChange={(e) => setOfferForm({ ...offerForm, signingBonus: parseFloat(e.target.value) || 0 })}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={offerForm.signingBonus || ''}
+              onChange={(e) => {
+                const val = e.target.value.replace(/[^0-9]/g, '');
+                setOfferForm({ ...offerForm, signingBonus: val === '' ? 0 : parseInt(val, 10) });
+              }}
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               placeholder="e.g., 5000"
             />
