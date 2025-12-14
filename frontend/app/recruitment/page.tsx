@@ -28,6 +28,13 @@ import {
   Bell,
   CreditCard,
   Shield,
+  Star,
+  PenLine,
+  Award,
+  UserX,
+  Plus,
+  Edit,
+  Settings,
 } from 'lucide-react';
 import { recruitmentApi, onboardingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -50,6 +57,10 @@ import {
   ComplianceDocument,
   Reservation,
   SystemProvisioning,
+  HiringStage,
+  Referral,
+  HiringProcessTemplate,
+  HiringStageDefinition,
 } from '../../lib/types';
 
 // Map backend stage/status to UI column
@@ -98,8 +109,8 @@ export default function Recruitment() {
   // Main view tabs
   const [currentView, setCurrentView] = useState<'pipeline' | 'onboarding' | 'offboarding'>('pipeline');
   
-  // Pipeline sub-tabs
-  const [pipelineTab, setPipelineTab] = useState<'candidates' | 'jobs' | 'interviews' | 'offers' | 'analytics'>('candidates');
+  // Pipeline sub-tabs - added 'stages' and 'referrals' for REC-004 and REC-030
+  const [pipelineTab, setPipelineTab] = useState<'candidates' | 'jobs' | 'interviews' | 'offers' | 'stages' | 'referrals' | 'analytics'>('candidates');
   
   // Data states
   const [applications, setApplications] = useState<Application[]>([]);
@@ -107,6 +118,8 @@ export default function Recruitment() {
   const [jobs, setJobs] = useState<JobRequisition[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [hiringStages, setHiringStages] = useState<HiringStage[]>([]);
+  const [referrals, setReferrals] = useState<Referral[]>([]);
   
   // UI states
   const [isLoading, setIsLoading] = useState(false);
@@ -177,6 +190,51 @@ export default function Recruitment() {
     signingBonus: 0,
     benefits: '',
     offerExpiry: '',
+  });
+
+  // REC-018: Offer Sign/Respond Modal
+  const [isOfferActionsModalOpen, setIsOfferActionsModalOpen] = useState(false);
+  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [offerResponseForm, setOfferResponseForm] = useState({
+    response: 'accepted' as 'accepted' | 'rejected' | 'pending',
+    notes: '',
+  });
+  const [offerSignForm, setOfferSignForm] = useState({
+    signerId: '',
+    role: 'candidate' as 'candidate' | 'hr' | 'manager',
+  });
+
+  // REC-030: Referral Modal
+  const [isReferralModalOpen, setIsReferralModalOpen] = useState(false);
+  const [referralForm, setReferralForm] = useState({
+    referringEmployeeId: '',
+    candidateId: '',
+    role: '',
+    level: '',
+  });
+
+  // REC-021: Panel Management Modal
+  const [isPanelModalOpen, setIsPanelModalOpen] = useState(false);
+  const [panelForm, setPanelForm] = useState({
+    panelIds: '',
+  });
+
+  // REC-004: Hiring Process Template CRUD
+  const [processTemplates, setProcessTemplates] = useState<HiringProcessTemplate[]>([]);
+  const [isProcessTemplateModalOpen, setIsProcessTemplateModalOpen] = useState(false);
+  const [editingProcessTemplate, setEditingProcessTemplate] = useState<HiringProcessTemplate | null>(null);
+  const [processTemplateForm, setProcessTemplateForm] = useState({
+    templateName: '',
+    departmentId: '',
+    description: '',
+    isDefault: false,
+    stages: [] as Array<{ stageName: string; progressPercentage: number; order: number; description: string }>,
+  });
+  const [newStageForm, setNewStageForm] = useState({
+    stageName: '',
+    progressPercentage: 25,
+    order: 1,
+    description: '',
   });
 
   // Onboarding States
@@ -287,6 +345,37 @@ export default function Recruitment() {
     }
   }, []);
 
+  // REC-004: Fetch Hiring Stages
+  const fetchHiringStages = useCallback(async () => {
+    try {
+      const response = await recruitmentApi.stages.getAll();
+      setHiringStages(response.data);
+    } catch (err) {
+      // Silently fail if backend is not running
+    }
+  }, []);
+
+  // REC-004: Fetch Hiring Process Templates
+  const fetchProcessTemplates = useCallback(async () => {
+    try {
+      const response = await recruitmentApi.processTemplates.getAll();
+      setProcessTemplates(response.data);
+    } catch (err) {
+      // Silently fail if backend is not running
+    }
+  }, []);
+
+  // REC-030: Fetch Referral Applications
+  const fetchReferrals = useCallback(async () => {
+    try {
+      const response = await recruitmentApi.referrals.getApplications();
+      // The API returns applications that are referrals
+      console.log('Fetched referral applications:', response.data);
+    } catch (err) {
+      // Silently fail if backend is not running
+    }
+  }, []);
+
   const fetchOnboardings = useCallback(async () => {
     try {
       const response = await onboardingApi.tracker.getAll();
@@ -326,6 +415,9 @@ export default function Recruitment() {
         fetchJobs(),
         fetchInterviews(),
         fetchOffers(),
+        fetchHiringStages(),
+        fetchReferrals(),
+        fetchProcessTemplates(),
       ]);
     } catch (err) {
       // Only show error banner if user manually refreshed (not on initial mount)
@@ -335,7 +427,7 @@ export default function Recruitment() {
     } finally {
       setIsLoading(false);
     }
-  }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers]);
+  }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers, fetchHiringStages, fetchReferrals, fetchProcessTemplates]);
 
   const refreshOnboardingData = useCallback(async () => {
     setIsLoading(true);
@@ -662,6 +754,234 @@ export default function Recruitment() {
         || 'Failed to create offer. Check console for details.';
       setError(errorMsg);
     }
+  };
+
+  // REC-018: Respond to Offer (Candidate accepts/rejects)
+  const handleRespondToOffer = async () => {
+    if (!selectedOffer) return;
+    try {
+      await recruitmentApi.offers.respond(selectedOffer._id, {
+        response: offerResponseForm.response,
+        notes: offerResponseForm.notes || undefined,
+      });
+      setIsOfferActionsModalOpen(false);
+      setSelectedOffer(null);
+      setOfferResponseForm({ response: 'accepted', notes: '' });
+      await fetchOffers();
+    } catch (err: any) {
+      console.error('Failed to respond to offer:', err);
+      setError(err.response?.data?.message || 'Failed to respond to offer');
+    }
+  };
+
+  // REC-018: Sign Offer (E-signature)
+  const handleSignOffer = async () => {
+    if (!selectedOffer) return;
+    try {
+      const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+      if (!objectIdRegex.test(offerSignForm.signerId)) {
+        setError('Signer ID must be a valid MongoDB ObjectId');
+        return;
+      }
+      await recruitmentApi.offers.sign(selectedOffer._id, {
+        signerId: offerSignForm.signerId,
+        role: offerSignForm.role,
+      });
+      setIsOfferActionsModalOpen(false);
+      setSelectedOffer(null);
+      setOfferSignForm({ signerId: '', role: 'candidate' });
+      await fetchOffers();
+      alert('Offer signed successfully!');
+    } catch (err: any) {
+      console.error('Failed to sign offer:', err);
+      setError(err.response?.data?.message || 'Failed to sign offer');
+    }
+  };
+
+  // REC-030: Create Referral (Tag candidate as referral)
+  const handleCreateReferral = async () => {
+    try {
+      const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+      if (!objectIdRegex.test(referralForm.referringEmployeeId)) {
+        setError('Referring Employee ID must be a valid MongoDB ObjectId');
+        return;
+      }
+      if (!objectIdRegex.test(referralForm.candidateId)) {
+        setError('Candidate ID must be a valid MongoDB ObjectId');
+        return;
+      }
+      await recruitmentApi.referrals.create({
+        referringEmployeeId: referralForm.referringEmployeeId,
+        candidateId: referralForm.candidateId,
+        role: referralForm.role || undefined,
+        level: referralForm.level || undefined,
+      });
+      setIsReferralModalOpen(false);
+      setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
+      await fetchReferrals();
+      await fetchApplications(); // Refresh to show referral status
+      alert('Candidate tagged as referral successfully!');
+    } catch (err: any) {
+      console.error('Failed to create referral:', err);
+      setError(err.response?.data?.message || 'Failed to create referral');
+    }
+  };
+
+  // REC-021: Assign Interview Panel
+  const handleAssignPanel = async () => {
+    if (!selectedInterview) return;
+    try {
+      const panelIds = panelForm.panelIds.split(',').map(id => id.trim()).filter(Boolean);
+      const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+      const invalidIds = panelIds.filter(id => !objectIdRegex.test(id));
+      if (invalidIds.length > 0) {
+        setError(`Invalid ObjectId(s): ${invalidIds.join(', ')}`);
+        return;
+      }
+      await recruitmentApi.interviews.assignPanel(selectedInterview._id, panelIds);
+      setIsPanelModalOpen(false);
+      setPanelForm({ panelIds: '' });
+      await fetchInterviews();
+      alert('Interview panel assigned successfully!');
+    } catch (err: any) {
+      console.error('Failed to assign panel:', err);
+      setError(err.response?.data?.message || 'Failed to assign panel');
+    }
+  };
+
+  // REC-004: Create Hiring Process Template
+  const handleCreateProcessTemplate = async () => {
+    if (!processTemplateForm.templateName || processTemplateForm.stages.length === 0) {
+      setError('Template name and at least one stage are required');
+      return;
+    }
+    try {
+      await recruitmentApi.processTemplates.create({
+        templateName: processTemplateForm.templateName,
+        departmentId: processTemplateForm.departmentId || undefined,
+        description: processTemplateForm.description || undefined,
+        isDefault: processTemplateForm.isDefault,
+        stages: processTemplateForm.stages,
+        createdBy: user?.id,
+      });
+      setIsProcessTemplateModalOpen(false);
+      resetProcessTemplateForm();
+      await fetchProcessTemplates();
+      alert('Hiring process template created successfully!');
+    } catch (err: any) {
+      console.error('Failed to create process template:', err);
+      setError(err.response?.data?.message || 'Failed to create process template');
+    }
+  };
+
+  // REC-004: Update Hiring Process Template
+  const handleUpdateProcessTemplate = async () => {
+    if (!editingProcessTemplate) return;
+    if (!processTemplateForm.templateName || processTemplateForm.stages.length === 0) {
+      setError('Template name and at least one stage are required');
+      return;
+    }
+    try {
+      await recruitmentApi.processTemplates.update(editingProcessTemplate._id, {
+        templateName: processTemplateForm.templateName,
+        departmentId: processTemplateForm.departmentId || undefined,
+        description: processTemplateForm.description || undefined,
+        isDefault: processTemplateForm.isDefault,
+        stages: processTemplateForm.stages,
+      });
+      setIsProcessTemplateModalOpen(false);
+      setEditingProcessTemplate(null);
+      resetProcessTemplateForm();
+      await fetchProcessTemplates();
+      alert('Hiring process template updated successfully!');
+    } catch (err: any) {
+      console.error('Failed to update process template:', err);
+      setError(err.response?.data?.message || 'Failed to update process template');
+    }
+  };
+
+  // REC-004: Delete Hiring Process Template
+  const handleDeleteProcessTemplate = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this hiring process template?')) return;
+    try {
+      await recruitmentApi.processTemplates.delete(id);
+      await fetchProcessTemplates();
+      alert('Hiring process template deleted successfully!');
+    } catch (err: any) {
+      console.error('Failed to delete process template:', err);
+      setError(err.response?.data?.message || 'Failed to delete process template');
+    }
+  };
+
+  // REC-004: Set Default Process Template
+  const handleSetDefaultProcessTemplate = async (id: string) => {
+    try {
+      await recruitmentApi.processTemplates.setDefault(id);
+      await fetchProcessTemplates();
+      alert('Template set as default!');
+    } catch (err: any) {
+      console.error('Failed to set default template:', err);
+      setError(err.response?.data?.message || 'Failed to set default template');
+    }
+  };
+
+  // REC-004: Add Stage to Form
+  const handleAddStageToForm = () => {
+    if (!newStageForm.stageName) {
+      setError('Stage name is required');
+      return;
+    }
+    const newStage = {
+      stageName: newStageForm.stageName,
+      progressPercentage: newStageForm.progressPercentage,
+      order: processTemplateForm.stages.length + 1,
+      description: newStageForm.description,
+    };
+    setProcessTemplateForm(prev => ({
+      ...prev,
+      stages: [...prev.stages, newStage].sort((a, b) => a.order - b.order),
+    }));
+    setNewStageForm({ stageName: '', progressPercentage: 25, order: 1, description: '' });
+    setError(null);
+  };
+
+  // REC-004: Remove Stage from Form
+  const handleRemoveStageFromForm = (index: number) => {
+    setProcessTemplateForm(prev => ({
+      ...prev,
+      stages: prev.stages.filter((_, i) => i !== index).map((s, i) => ({ ...s, order: i + 1 })),
+    }));
+  };
+
+  // REC-004: Edit Existing Process Template
+  const handleEditProcessTemplate = (template: HiringProcessTemplate) => {
+    setEditingProcessTemplate(template);
+    setProcessTemplateForm({
+      templateName: template.templateName,
+      departmentId: template.departmentId || '',
+      description: template.description || '',
+      isDefault: template.isDefault,
+      stages: template.stages.map(s => ({
+        stageName: s.stageName,
+        progressPercentage: s.progressPercentage,
+        order: s.order,
+        description: s.description || '',
+      })),
+    });
+    setIsProcessTemplateModalOpen(true);
+  };
+
+  // REC-004: Reset Form
+  const resetProcessTemplateForm = () => {
+    setProcessTemplateForm({
+      templateName: '',
+      departmentId: '',
+      description: '',
+      isDefault: false,
+      stages: [],
+    });
+    setNewStageForm({ stageName: '', progressPercentage: 25, order: 1, description: '' });
+    setEditingProcessTemplate(null);
   };
 
   // Onboarding Handlers
@@ -1051,12 +1371,14 @@ export default function Recruitment() {
         <div className="space-y-6">
           {/* Pipeline Sub-tabs */}
           <div className="flex items-center gap-4 border-b border-slate-200 pb-4">
-            <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+            <div className="flex gap-1 bg-slate-100 rounded-lg p-1 flex-wrap">
               {[
                 { key: 'candidates', label: 'Candidates', icon: Users },
                 { key: 'jobs', label: 'Jobs', icon: Briefcase },
                 { key: 'interviews', label: 'Interviews', icon: Calendar },
                 { key: 'offers', label: 'Offers', icon: Gift },
+                { key: 'stages', label: 'Hiring Stages', icon: Award },
+                { key: 'referrals', label: 'Referrals', icon: Star },
                 { key: 'analytics', label: 'Analytics', icon: BarChart3 },
               ].map(({ key, label, icon: Icon }) => (
                 <button
@@ -1318,12 +1640,11 @@ export default function Recruitment() {
 
           {/* ========== INTERVIEWS TAB ========== */}
           {pipelineTab === 'interviews' && (
-            <Card title="Interview Schedule">
+            <Card title="Interview Schedule (REC-010, REC-021)">
               <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-sm text-blue-900">
-                  <strong>Note:</strong> This tab shows scheduled interviews. Applications in the &quot;Interview&quot; column 
-                  ({applications.filter(a => a.currentStage === ApplicationStage.DEPARTMENT_INTERVIEW || a.currentStage === ApplicationStage.HR_INTERVIEW).length} total) 
-                  need interviews to be scheduled separately.
+                  <strong>REC-021:</strong> Coordinate interview panels - assign members, manage availability, and collect centralized feedback/scoring.
+                  Applications in &quot;Interview&quot; stage: {applications.filter(a => a.currentStage === ApplicationStage.DEPARTMENT_INTERVIEW || a.currentStage === ApplicationStage.HR_INTERVIEW).length}
                 </p>
               </div>
               <div className="overflow-x-auto">
@@ -1334,6 +1655,7 @@ export default function Recruitment() {
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Stage</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Date</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Method</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Panel</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
                     </tr>
@@ -1359,6 +1681,15 @@ export default function Recruitment() {
                           </span>
                         </td>
                         <td className="py-3 px-4">
+                          {interview.panel && interview.panel.length > 0 ? (
+                            <span className="text-xs text-slate-600">
+                              {interview.panel.length} member(s)
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">No panel</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
                           <StatusBadge status={interview.status} />
                         </td>
                         <td className="py-3 px-4">
@@ -1366,11 +1697,22 @@ export default function Recruitment() {
                             <button 
                               onClick={() => {
                                 setSelectedInterview(interview);
+                                setPanelForm({ panelIds: interview.panel?.map(p => getIdString(p)).join(', ') || '' });
+                                setIsPanelModalOpen(true);
+                              }}
+                              className="text-sm text-purple-600 hover:text-purple-800"
+                              title="Manage Panel"
+                            >
+                              <Users className="w-4 h-4 inline" /> Panel
+                            </button>
+                            <button 
+                              onClick={() => {
+                                setSelectedInterview(interview);
                                 setIsFeedbackModalOpen(true);
                               }}
                               className="text-sm text-blue-600 hover:text-blue-800"
                             >
-                              Add Feedback
+                              Feedback
                             </button>
                             {interview.status === 'scheduled' && (
                               <button 
@@ -1386,7 +1728,7 @@ export default function Recruitment() {
                     ))}
                     {interviews.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500">
+                        <td colSpan={7} className="py-8 text-center text-slate-500">
                           No interviews scheduled
                         </td>
                       </tr>
@@ -1400,7 +1742,7 @@ export default function Recruitment() {
           {/* ========== OFFERS TAB ========== */}
           {pipelineTab === 'offers' && (
             <Card 
-              title="Offer Management"
+              title="Offer Management (REC-014, REC-018)"
               action={
                 <button 
                   onClick={() => setIsOfferModalOpen(true)}
@@ -1410,6 +1752,9 @@ export default function Recruitment() {
                 </button>
               }
             >
+              <p className="text-sm text-slate-600 mb-4">
+                Manage job offers, collect e-signatures, and track candidate responses.
+              </p>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
@@ -1420,6 +1765,7 @@ export default function Recruitment() {
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Deadline</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Response</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1441,12 +1787,244 @@ export default function Recruitment() {
                         <td className="py-3 px-4">
                           <StatusBadge status={offer.finalStatus} />
                         </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2">
+                            <button 
+                              onClick={() => {
+                                setSelectedOffer(offer);
+                                setIsOfferActionsModalOpen(true);
+                              }}
+                              className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded"
+                              title="Respond / Sign"
+                            >
+                              <PenLine className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                     {offers.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500">
+                        <td colSpan={7} className="py-8 text-center text-slate-500">
                           No offers created
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+
+          {/* ========== HIRING STAGES TAB (REC-004) ========== */}
+          {pipelineTab === 'stages' && (
+            <div className="space-y-6">
+              {/* Default System Stages */}
+              <Card title="System Default Stages">
+                <p className="text-sm text-slate-600 mb-4">
+                  These are the default application stages. Create custom templates below to override.
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {hiringStages.length > 0 ? (
+                    hiringStages.map((stage) => (
+                      <div key={stage.stage} className="p-4 border border-slate-200 rounded-lg bg-slate-50">
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="font-semibold text-slate-900">{getStageDisplayName(stage.stage)}</h4>
+                          <span className="text-sm text-slate-500">Order: {stage.order}</span>
+                        </div>
+                        <div className="w-full bg-slate-300 rounded-full h-2.5 mb-2">
+                          <div 
+                            className="bg-blue-600 h-2.5 rounded-full transition-all" 
+                            style={{ width: `${stage.progress}%` }}
+                          />
+                        </div>
+                        <p className="text-sm text-slate-600">{stage.progress}% complete</p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="col-span-4 text-center py-8 text-slate-500">
+                      <Award className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                      <p>Loading default stages...</p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* Custom Hiring Process Templates (REC-004 CRUD) */}
+              <Card 
+                title="Hiring Process Templates (REC-004)"
+                action={
+                  isHRManager() && (
+                    <button 
+                      onClick={() => {
+                        resetProcessTemplateForm();
+                        setIsProcessTemplateModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800 flex items-center gap-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Create Template
+                    </button>
+                  )
+                }
+              >
+                <p className="text-sm text-slate-600 mb-4">
+                  HR Managers can create custom hiring process templates with configurable stages and progress percentages.
+                  The default template will be used when no specific template is assigned.
+                </p>
+                
+                {processTemplates.length > 0 ? (
+                  <div className="space-y-4">
+                    {processTemplates.map((template) => (
+                      <div 
+                        key={template._id} 
+                        className={`p-4 border rounded-lg ${template.isDefault ? 'border-blue-300 bg-blue-50' : 'border-slate-200'}`}
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-3">
+                            <h4 className="font-semibold text-slate-900">{template.templateName}</h4>
+                            {template.isDefault && (
+                              <span className="px-2 py-0.5 bg-blue-600 text-white text-xs rounded-full">Default</span>
+                            )}
+                            {!template.isActive && (
+                              <span className="px-2 py-0.5 bg-slate-400 text-white text-xs rounded-full">Inactive</span>
+                            )}
+                          </div>
+                          {isHRManager() && (
+                            <div className="flex items-center gap-2">
+                              {!template.isDefault && (
+                                <button
+                                  onClick={() => handleSetDefaultProcessTemplate(template._id)}
+                                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
+                                  title="Set as Default"
+                                >
+                                  <Settings className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleEditProcessTemplate(template)}
+                                className="p-1.5 text-slate-600 hover:bg-slate-100 rounded"
+                                title="Edit Template"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteProcessTemplate(template._id)}
+                                className="p-1.5 text-red-600 hover:bg-red-50 rounded"
+                                title="Delete Template"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {template.description && (
+                          <p className="text-sm text-slate-600 mb-3">{template.description}</p>
+                        )}
+                        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                          {template.stages.map((stage, idx) => (
+                            <div key={idx} className="p-2 bg-white border border-slate-200 rounded text-center">
+                              <p className="text-xs font-medium text-slate-900 truncate">{stage.stageName}</p>
+                              <p className="text-xs text-slate-500">{stage.progressPercentage}%</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-slate-500">
+                    <Settings className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                    <p>No custom templates created yet.</p>
+                    {isHRManager() && (
+                      <p className="text-sm mt-2">Click &quot;Create Template&quot; to define custom hiring stages.</p>
+                    )}
+                  </div>
+                )}
+              </Card>
+
+              {/* Display application counts per stage - only active applications */}
+              <Card title="Current Active Applications by Stage">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {Object.values(ApplicationStage).map((stage) => {
+                    const count = applications.filter(a => 
+                      a.currentStage === stage && 
+                      a.status !== ApplicationStatus.REJECTED && 
+                      a.status !== ApplicationStatus.HIRED
+                    ).length;
+                    return (
+                      <div key={stage} className="text-center p-3 bg-slate-50 rounded-lg">
+                        <p className="text-2xl font-bold text-slate-900">{count}</p>
+                        <p className="text-sm text-slate-600">{getStageDisplayName(stage)}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {/* ========== REFERRALS TAB (REC-030) ========== */}
+          {pipelineTab === 'referrals' && (
+            <Card 
+              title="Referral Management (REC-030)"
+              action={
+                <button 
+                  onClick={() => setIsReferralModalOpen(true)}
+                  className="px-3 py-1.5 bg-yellow-600 text-white text-sm rounded-lg hover:bg-yellow-700"
+                >
+                  <Star className="w-4 h-4 inline mr-1" />
+                  Tag as Referral
+                </button>
+              }
+            >
+              <p className="text-sm text-slate-600 mb-4">
+                Tag candidates as referrals to give them higher priority in interview scheduling.
+                Referral candidates are highlighted in the pipeline.
+              </p>
+              
+              {/* Referral Applications List */}
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Application</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Candidate</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Stage</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Referral</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {applications.filter(app => app.isReferral).length > 0 ? (
+                      applications.filter(app => app.isReferral).map((app) => (
+                        <tr key={app._id} className="border-b border-slate-100 hover:bg-yellow-50">
+                          <td className="py-3 px-4 font-medium text-slate-900">
+                            {getIdString(app._id).slice(-6).toUpperCase()}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {getIdString(app.candidateId).slice(-6).toUpperCase()}
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusBadge status={getStageDisplayName(app.currentStage)} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusBadge status={app.status} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="flex items-center gap-1 text-yellow-600">
+                              <Star className="w-4 h-4 fill-current" />
+                              Referral
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-slate-500">
+                          <Star className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                          <p>No referral applications yet</p>
+                          <p className="text-sm mt-1">Use the "Tag as Referral" button to mark candidates</p>
                         </td>
                       </tr>
                     )}
@@ -2716,6 +3294,428 @@ export default function Recruitment() {
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Create Offer
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* REC-018: Offer Actions Modal (Respond/Sign) */}
+      <Modal
+        isOpen={isOfferActionsModalOpen}
+        onClose={() => {
+          setIsOfferActionsModalOpen(false);
+          setSelectedOffer(null);
+          setOfferResponseForm({ response: 'accepted', notes: '' });
+          setOfferSignForm({ signerId: '', role: 'candidate' });
+        }}
+        title="Offer Actions (REC-018)"
+        size="md"
+      >
+        {selectedOffer && (
+          <div className="space-y-6">
+            {/* Offer Summary */}
+            <div className="p-4 bg-slate-50 rounded-lg">
+              <h4 className="font-medium text-slate-900 mb-2">Offer Details</h4>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <p><span className="text-slate-600">Application:</span> {getIdString(selectedOffer.applicationId).slice(-6).toUpperCase()}</p>
+                <p><span className="text-slate-600">Role:</span> {selectedOffer.role}</p>
+                <p><span className="text-slate-600">Salary:</span> ${selectedOffer.grossSalary.toLocaleString()}</p>
+                <p><span className="text-slate-600">Status:</span> {selectedOffer.finalStatus}</p>
+                <p><span className="text-slate-600">Response:</span> {selectedOffer.applicantResponse}</p>
+              </div>
+            </div>
+
+            {/* Respond to Offer Section */}
+            <div className="border-t border-slate-200 pt-4">
+              <h4 className="font-medium text-slate-900 mb-3">Candidate Response</h4>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Response</label>
+                  <select
+                    value={offerResponseForm.response}
+                    onChange={(e) => setOfferResponseForm({ ...offerResponseForm, response: e.target.value as any })}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="accepted">Accept Offer</option>
+                    <option value="rejected">Reject Offer</option>
+                    <option value="pending">Keep Pending</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Notes (Optional)</label>
+                  <textarea
+                    value={offerResponseForm.notes}
+                    onChange={(e) => setOfferResponseForm({ ...offerResponseForm, notes: e.target.value })}
+                    rows={2}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="Any additional notes..."
+                  />
+                </div>
+                <button
+                  onClick={handleRespondToOffer}
+                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Submit Response
+                </button>
+              </div>
+            </div>
+
+            {/* Sign Offer Section */}
+            <div className="border-t border-slate-200 pt-4">
+              <h4 className="font-medium text-slate-900 mb-3">E-Signature</h4>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Signer ID *</label>
+                  <input
+                    type="text"
+                    value={offerSignForm.signerId}
+                    onChange={(e) => setOfferSignForm({ ...offerSignForm, signerId: e.target.value })}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="MongoDB ObjectId (24 hex characters)"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    Enter the MongoDB ObjectId of the person signing
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+                  <select
+                    value={offerSignForm.role}
+                    onChange={(e) => setOfferSignForm({ ...offerSignForm, role: e.target.value as any })}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="candidate">Candidate</option>
+                    <option value="hr">HR</option>
+                    <option value="manager">Manager</option>
+                  </select>
+                </div>
+                <button
+                  onClick={handleSignOffer}
+                  disabled={!offerSignForm.signerId}
+                  className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  <PenLine className="w-4 h-4" />
+                  Sign Offer
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* REC-030: Create Referral Modal */}
+      <Modal
+        isOpen={isReferralModalOpen}
+        onClose={() => {
+          setIsReferralModalOpen(false);
+          setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
+        }}
+        title="Tag Candidate as Referral (REC-030)"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <p className="text-sm text-yellow-800">
+              <Star className="w-4 h-4 inline mr-1 fill-yellow-500 text-yellow-500" />
+              Referral candidates get priority in interview scheduling per BR 14/25.
+            </p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Referring Employee ID *</label>
+            <input
+              type="text"
+              value={referralForm.referringEmployeeId}
+              onChange={(e) => setReferralForm({ ...referralForm, referringEmployeeId: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="MongoDB ObjectId of the referring employee"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Candidate ID *</label>
+            <input
+              type="text"
+              value={referralForm.candidateId}
+              onChange={(e) => setReferralForm({ ...referralForm, candidateId: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="MongoDB ObjectId of the candidate"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Role (Optional)</label>
+            <input
+              type="text"
+              value={referralForm.role}
+              onChange={(e) => setReferralForm({ ...referralForm, role: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g., Software Engineer"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Level (Optional)</label>
+            <input
+              type="text"
+              value={referralForm.level}
+              onChange={(e) => setReferralForm({ ...referralForm, level: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g., Senior, Mid, Junior"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => {
+                setIsReferralModalOpen(false);
+                setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleCreateReferral}
+              disabled={!referralForm.referringEmployeeId || !referralForm.candidateId}
+              className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <Star className="w-4 h-4" />
+              Tag as Referral
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* REC-021: Panel Management Modal */}
+      <Modal
+        isOpen={isPanelModalOpen}
+        onClose={() => {
+          setIsPanelModalOpen(false);
+          setPanelForm({ panelIds: '' });
+        }}
+        title="Manage Interview Panel (REC-021)"
+        size="md"
+      >
+        {selectedInterview && (
+          <div className="space-y-4">
+            <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+              <p className="text-sm text-purple-800">
+                <Users className="w-4 h-4 inline mr-1" />
+                Assign panel members to coordinate availability and centralize feedback collection.
+              </p>
+            </div>
+            <div className="p-4 bg-slate-50 rounded-lg">
+              <h4 className="font-medium text-slate-900 mb-2">Interview Details</h4>
+              <div className="text-sm">
+                <p><span className="text-slate-600">Application:</span> {getIdString(selectedInterview.applicationId).slice(-6).toUpperCase()}</p>
+                <p><span className="text-slate-600">Stage:</span> {getStageDisplayName(selectedInterview.stage)}</p>
+                <p><span className="text-slate-600">Date:</span> {new Date(selectedInterview.scheduledDate).toLocaleString()}</p>
+                <p><span className="text-slate-600">Current Panel:</span> {selectedInterview.panel?.length || 0} member(s)</p>
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Panel Member IDs</label>
+              <textarea
+                value={panelForm.panelIds}
+                onChange={(e) => setPanelForm({ panelIds: e.target.value })}
+                rows={3}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter comma-separated MongoDB ObjectIds of panel members"
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                Example: 507f1f77bcf86cd799439011, 507f1f77bcf86cd799439012
+              </p>
+            </div>
+            <div className="flex justify-end gap-3 pt-4">
+              <button
+                onClick={() => {
+                  setIsPanelModalOpen(false);
+                  setPanelForm({ panelIds: '' });
+                }}
+                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAssignPanel}
+                disabled={!panelForm.panelIds.trim()}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                <Users className="w-4 h-4" />
+                Assign Panel
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* REC-004: Hiring Process Template Modal */}
+      <Modal
+        isOpen={isProcessTemplateModalOpen}
+        onClose={() => {
+          setIsProcessTemplateModalOpen(false);
+          resetProcessTemplateForm();
+        }}
+        title={editingProcessTemplate ? "Edit Hiring Process Template" : "Create Hiring Process Template"}
+        size="lg"
+      >
+        <div className="space-y-4">
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+            <p className="text-sm text-blue-800">
+              <Settings className="w-4 h-4 inline mr-1" />
+              REC-004: Define custom hiring stages with progress percentages. The default template will be used for all new applications.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2">
+              <label className="block text-sm font-medium text-slate-700 mb-1">Template Name *</label>
+              <input
+                type="text"
+                value={processTemplateForm.templateName}
+                onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, templateName: e.target.value }))}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., Engineering Hiring Process"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Department ID (Optional)</label>
+              <input
+                type="text"
+                value={processTemplateForm.departmentId}
+                onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, departmentId: e.target.value }))}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="MongoDB ObjectId (optional)"
+              />
+            </div>
+            <div className="flex items-center">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={processTemplateForm.isDefault}
+                  onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, isDefault: e.target.checked }))}
+                  className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                />
+                <span className="text-sm font-medium text-slate-700">Set as Default Template</span>
+              </label>
+            </div>
+            <div className="col-span-2">
+              <label className="block text-sm font-medium text-slate-700 mb-1">Description (Optional)</label>
+              <textarea
+                value={processTemplateForm.description}
+                onChange={(e) => setProcessTemplateForm(prev => ({ ...prev, description: e.target.value }))}
+                rows={2}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="Describe this hiring process template..."
+              />
+            </div>
+          </div>
+
+          {/* Stages Section */}
+          <div className="border-t border-slate-200 pt-4">
+            <h4 className="font-semibold text-slate-900 mb-3">Hiring Stages *</h4>
+            
+            {/* Add New Stage Form */}
+            <div className="p-3 bg-slate-50 rounded-lg mb-4">
+              <div className="grid grid-cols-4 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Stage Name</label>
+                  <input
+                    type="text"
+                    value={newStageForm.stageName}
+                    onChange={(e) => setNewStageForm(prev => ({ ...prev, stageName: e.target.value }))}
+                    className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
+                    placeholder="e.g., Technical Interview"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Progress %</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={newStageForm.progressPercentage}
+                    onChange={(e) => setNewStageForm(prev => ({ ...prev, progressPercentage: parseInt(e.target.value) || 0 }))}
+                    className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={handleAddStageToForm}
+                    disabled={!newStageForm.stageName}
+                    className="w-full px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Add Stage
+                  </button>
+                </div>
+              </div>
+              <div className="mt-2">
+                <label className="block text-xs font-medium text-slate-600 mb-1">Description (Optional)</label>
+                <input
+                  type="text"
+                  value={newStageForm.description}
+                  onChange={(e) => setNewStageForm(prev => ({ ...prev, description: e.target.value }))}
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded focus:ring-2 focus:ring-blue-500"
+                  placeholder="What happens in this stage?"
+                />
+              </div>
+            </div>
+
+            {/* Current Stages List */}
+            {processTemplateForm.stages.length > 0 ? (
+              <div className="space-y-2">
+                {processTemplateForm.stages.map((stage, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg">
+                    <div className="flex items-center gap-4">
+                      <span className="w-6 h-6 flex items-center justify-center bg-blue-100 text-blue-700 text-sm font-medium rounded-full">
+                        {stage.order}
+                      </span>
+                      <div>
+                        <p className="font-medium text-slate-900">{stage.stageName}</p>
+                        {stage.description && <p className="text-xs text-slate-500">{stage.description}</p>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 bg-slate-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full" 
+                            style={{ width: `${stage.progressPercentage}%` }}
+                          />
+                        </div>
+                        <span className="text-sm text-slate-600">{stage.progressPercentage}%</span>
+                      </div>
+                      <button
+                        onClick={() => handleRemoveStageFromForm(idx)}
+                        className="p-1 text-red-600 hover:bg-red-50 rounded"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-4 text-slate-500 text-sm">
+                No stages added yet. Add at least one stage above.
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+            <button
+              onClick={() => {
+                setIsProcessTemplateModalOpen(false);
+                resetProcessTemplateForm();
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={editingProcessTemplate ? handleUpdateProcessTemplate : handleCreateProcessTemplate}
+              disabled={!processTemplateForm.templateName || processTemplateForm.stages.length === 0}
+              className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <Settings className="w-4 h-4" />
+              {editingProcessTemplate ? 'Update Template' : 'Create Template'}
             </button>
           </div>
         </div>

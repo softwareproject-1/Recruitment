@@ -2,6 +2,9 @@
 export * from './create-job-template.dto';
 export * from './update-job-template.dto';
 
+// REC-004: Hiring Process Template DTOs
+export * from './hiring-process-template.dto';
+
 // Job Requisition DTOs
 export * from './create-job-requisition.dto';
 export * from './update-job-requisition.dto';

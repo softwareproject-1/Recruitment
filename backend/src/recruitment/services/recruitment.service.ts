@@ -12,6 +12,7 @@ import { AssessmentResult, AssessmentResultDocument } from '../models/assessment
 import { Referral, ReferralDocument } from '../models/referral.schema';
 import { Offer, OfferDocument } from '../models/offer.schema';
 import { Contract, ContractDocument } from '../models/contract.schema';
+import { HiringProcessTemplate, HiringProcessTemplateDocument } from '../models/hiring-process-template.schema';
 import { EmployeeProfile } from '../../employee-profile/models/employee-profile.schema';
 import { ShiftAssignment } from '../../time-management/models/shift-assignment.schema';
 import { Shift } from '../../time-management/models/shift.schema';
@@ -43,6 +44,8 @@ import {
   ApproveOfferDto,
   RespondToOfferDto,
   SignOfferDto,
+  CreateHiringProcessTemplateDto,
+  UpdateHiringProcessTemplateDto,
 } from '../dto';
 
 // Cross-team services (to be implemented by respective teams)
@@ -83,6 +86,7 @@ export class RecruitmentService {
     @InjectModel(Offer.name) private offerModel: Model<OfferDocument>,
     @InjectModel(Contract.name) private contractModel: Model<ContractDocument>,
     @InjectModel(NotificationLog.name) private notificationLogModel: Model<NotificationLogDocument>,
+    @InjectModel(HiringProcessTemplate.name) private hiringProcessTemplateModel: Model<HiringProcessTemplateDocument>,
     private readonly organizationStructureService: OrganizationStructureService,
     private readonly onboardingService: OnboardingService,
   ) {}
@@ -166,6 +170,123 @@ export class RecruitmentService {
       progress: this.stageProgressMap[stage],
       order: index + 1,
     }));
+  }
+
+  // ==================== REC-004: Hiring Process Templates (CRUD) ====================
+
+  async createHiringProcessTemplate(dto: CreateHiringProcessTemplateDto): Promise<HiringProcessTemplateDocument> {
+    // Sort stages by order
+    if (dto.stages) {
+      dto.stages.sort((a, b) => a.order - b.order);
+    }
+
+    // If setting as default, unset other defaults first
+    if (dto.isDefault) {
+      await this.hiringProcessTemplateModel.updateMany(
+        { isDefault: true },
+        { isDefault: false },
+      );
+    }
+
+    const template = new this.hiringProcessTemplateModel({
+      ...dto,
+      departmentId: dto.departmentId ? new Types.ObjectId(dto.departmentId) : undefined,
+      createdBy: dto.createdBy ? new Types.ObjectId(dto.createdBy) : undefined,
+    });
+
+    return template.save();
+  }
+
+  async getAllHiringProcessTemplates(
+    departmentId?: string,
+    isActive?: boolean,
+  ): Promise<HiringProcessTemplateDocument[]> {
+    const query: any = {};
+    
+    if (departmentId) {
+      query.departmentId = new Types.ObjectId(departmentId);
+    }
+    
+    if (isActive !== undefined) {
+      query.isActive = isActive;
+    }
+
+    return this.hiringProcessTemplateModel
+      .find(query)
+      .sort({ isDefault: -1, createdAt: -1 })
+      .exec();
+  }
+
+  async getHiringProcessTemplateById(id: string): Promise<HiringProcessTemplateDocument> {
+    const template = await this.hiringProcessTemplateModel.findById(id).exec();
+    if (!template) {
+      throw new NotFoundException(`Hiring process template with ID ${id} not found`);
+    }
+    return template;
+  }
+
+  async getDefaultHiringProcessTemplate(): Promise<HiringProcessTemplateDocument | null> {
+    // Try to find a user-created default template
+    let template = await this.hiringProcessTemplateModel
+      .findOne({ isDefault: true, isActive: true })
+      .exec();
+    
+    // If no default exists, return null (frontend will use hardcoded stages)
+    return template;
+  }
+
+  async updateHiringProcessTemplate(
+    id: string,
+    dto: UpdateHiringProcessTemplateDto,
+  ): Promise<HiringProcessTemplateDocument> {
+    // Sort stages by order if provided
+    if (dto.stages) {
+      dto.stages.sort((a, b) => a.order - b.order);
+    }
+
+    // If setting as default, unset other defaults first
+    if (dto.isDefault) {
+      await this.hiringProcessTemplateModel.updateMany(
+        { isDefault: true, _id: { $ne: new Types.ObjectId(id) } },
+        { isDefault: false },
+      );
+    }
+
+    const template = await this.hiringProcessTemplateModel
+      .findByIdAndUpdate(id, dto, { new: true })
+      .exec();
+    
+    if (!template) {
+      throw new NotFoundException(`Hiring process template with ID ${id} not found`);
+    }
+    
+    return template;
+  }
+
+  async deleteHiringProcessTemplate(id: string): Promise<void> {
+    const result = await this.hiringProcessTemplateModel.findByIdAndDelete(id).exec();
+    if (!result) {
+      throw new NotFoundException(`Hiring process template with ID ${id} not found`);
+    }
+  }
+
+  async setDefaultHiringProcessTemplate(id: string): Promise<HiringProcessTemplateDocument> {
+    // Unset current defaults
+    await this.hiringProcessTemplateModel.updateMany(
+      { isDefault: true },
+      { isDefault: false },
+    );
+
+    // Set new default
+    const template = await this.hiringProcessTemplateModel
+      .findByIdAndUpdate(id, { isDefault: true }, { new: true })
+      .exec();
+    
+    if (!template) {
+      throw new NotFoundException(`Hiring process template with ID ${id} not found`);
+    }
+    
+    return template;
   }
 
   // ==================== REC-023: Job Requisition & Publishing ====================

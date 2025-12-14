@@ -111,6 +111,8 @@ export interface Application {
   assignedHr?: string;
   currentStage: ApplicationStage;
   status: ApplicationStatus;
+  isReferral?: boolean;
+  resumeUrl?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -216,6 +218,27 @@ export interface HiringStage {
   stage: ApplicationStage;
   progress: number;
   order: number;
+}
+
+// REC-004: Hiring Process Template Types
+export interface HiringStageDefinition {
+  stageName: string;
+  progressPercentage: number;
+  order: number;
+  description?: string;
+}
+
+export interface HiringProcessTemplate {
+  _id: string;
+  templateName: string;
+  departmentId?: string;
+  isDefault: boolean;
+  isActive: boolean;
+  stages: HiringStageDefinition[];
+  description?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface RecruitmentProgress {
