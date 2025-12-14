@@ -35,17 +35,44 @@ axiosInstance.interceptors.response.use(
   },
   (error) => {
     if (error.response) {
+      const status = error.response.status;
+      
       // Handle specific error codes
-      switch (error.response.status) {
+      switch (status) {
         case 401:
-          // Unauthorized - clear token and redirect to login
+          // Unauthorized - distinguish between no token vs invalid/expired token
           if (typeof window !== 'undefined') {
-            localStorage.removeItem('authToken');
-            window.location.href = '/login';
+            const token = localStorage.getItem('authToken');
+            const currentPath = window.location.pathname;
+            const errorMsg = error.response?.data?.message || '';
+            const errorMsgLower = typeof errorMsg === 'string' ? errorMsg.toLowerCase() : '';
+            
+            console.warn('401 Error received:', errorMsg);
+            console.warn('Token exists in localStorage:', !!token);
+            
+            // Check if it's a token-related error (missing, invalid, expired)
+            const isTokenError = 
+              errorMsgLower.includes('token missing') ||
+              errorMsgLower.includes('authentication token') ||
+              errorMsgLower.includes('invalid') || 
+              errorMsgLower.includes('expired') || 
+              errorMsgLower.includes('malformed') ||
+              errorMsg === 'Unauthorized';
+            
+            // If there's no token at all OR it's a token-related error, redirect to login
+            if ((!token || isTokenError) && currentPath !== '/login') {
+              console.warn('Redirecting to login - token issue detected');
+              localStorage.removeItem('authToken');
+              window.location.href = '/login';
+            } else {
+              // It's a permission/role issue, not an auth issue - don't redirect
+              console.warn('401 response but appears to be permission issue - not redirecting');
+            }
           }
           break;
         case 403:
-          console.error('Access forbidden');
+          // Forbidden - user is authenticated but lacks permission
+          console.warn('Access forbidden - insufficient permissions for this resource');
           break;
         case 404:
           console.error('Resource not found');
@@ -54,6 +81,12 @@ axiosInstance.interceptors.response.use(
           console.error('Server error');
           break;
       }
+    } else if (error.request) {
+      // Request was made but no response received
+      console.error('No response from server - please check if backend is running');
+    } else {
+      // Something else happened
+      console.error('Request error:', error.message);
     }
     
     return Promise.reject(error);

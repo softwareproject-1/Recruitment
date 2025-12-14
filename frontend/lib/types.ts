@@ -431,3 +431,188 @@ export interface Payslip {
   bankAccount?: string;
   errors?: string[];
 }
+
+// ==================== Onboarding Enums ====================
+
+export enum OnboardingStatus {
+  NOT_STARTED = 'not_started',
+  IN_PROGRESS = 'in_progress',
+  COMPLETED = 'completed',
+  CANCELLED = 'cancelled',
+}
+
+export enum TaskCategory {
+  HR = 'HR',
+  IT = 'IT',
+  ADMIN = 'Admin',
+  LEGAL = 'Legal',
+  TRAINING = 'Training',
+}
+
+export enum DocumentVerificationStatus {
+  PENDING = 'pending',
+  VERIFIED = 'verified',
+  REJECTED = 'rejected',
+}
+
+export enum ProvisioningStatus {
+  PENDING = 'pending',
+  IN_PROGRESS = 'in_progress',
+  COMPLETED = 'completed',
+  FAILED = 'failed',
+}
+
+export enum ReservationStatus {
+  PENDING = 'pending',
+  RESERVED = 'reserved',
+  DELIVERED = 'delivered',
+  CANCELLED = 'cancelled',
+}
+
+// ==================== Onboarding Interfaces ====================
+
+export interface ChecklistTaskTemplate {
+  name: string;
+  department: string;
+  category?: string;
+  daysFromStart: number;
+  priority?: number;
+  requiresDocument?: boolean;
+  description?: string;
+}
+
+export interface ChecklistTemplate {
+  templateId: string;
+  name: string;
+  departmentId?: string;
+  positionId?: string;
+  isDefault: boolean;
+  tasks: ChecklistTaskTemplate[];
+  createdAt: string;
+}
+
+export interface OnboardingTaskItem {
+  name: string;
+  department: string;
+  status: OnboardingTaskStatus;
+  deadline: string;
+  completedAt?: string;
+  documentId?: string;
+  notes?: string;
+}
+
+export interface OnboardingTracker {
+  onboardingId: string;
+  employeeId: string;
+  contractId: string;
+  employeeName?: string;
+  tasks: OnboardingTaskItem[];
+  progressPercentage: number;
+  completedTasks: number;
+  totalTasks: number;
+  overdueTasks: number;
+  completed: boolean;
+  completedAt?: string;
+}
+
+export interface ComplianceDocument {
+  _id: string;
+  onboardingId: string;
+  ownerId: string;
+  documentType: string;
+  documentUrl: string;
+  fileName: string;
+  status: DocumentVerificationStatus;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  rejectionReason?: string;
+  uploadedAt: string;
+}
+
+export interface ComplianceStatus {
+  onboardingId: string;
+  requiredDocuments: string[];
+  uploadedDocuments: ComplianceDocument[];
+  pendingDocuments: string[];
+  verifiedDocuments: string[];
+  isCompliant: boolean;
+}
+
+export interface ProvisioningItem {
+  system: string;
+  status: ProvisioningStatus;
+  requestedAt: string;
+  completedAt?: string;
+  error?: string;
+}
+
+export interface SystemProvisioning {
+  onboardingId: string;
+  employeeId: string;
+  items: ProvisioningItem[];
+  overallStatus: ProvisioningStatus;
+}
+
+export interface Reservation {
+  _id: string;
+  onboardingId: string;
+  type: 'equipment' | 'desk' | 'access_card';
+  itemName: string;
+  itemId?: string;
+  status: ReservationStatus;
+  requestedBy: string;
+  requestedAt: string;
+  notes?: string;
+}
+
+export interface AllReservations {
+  onboardingId: string;
+  equipment: Reservation[];
+  desks: Reservation[];
+  accessCards: Reservation[];
+}
+
+export interface SignedContractDetails {
+  contractId: string;
+  offerId: string;
+  candidateId: string;
+  candidateName?: string;
+  candidateEmail?: string;
+  role: string;
+  department?: string;
+  grossSalary: number;
+  signingBonus?: number;
+  benefits?: string[];
+  startDate?: string;
+  signedAt: string;
+}
+
+export interface PayrollInitiationResult {
+  success: boolean;
+  onboardingId: string;
+  employeeId: string;
+  payrollRecordId?: string;
+  grossSalary: number;
+  effectiveDate: string;
+  message: string;
+}
+
+export interface SigningBonusResult {
+  success: boolean;
+  onboardingId: string;
+  employeeId: string;
+  bonusAmount: number;
+  paymentDate: string;
+  transactionId?: string;
+  message: string;
+}
+
+export interface OverdueTask {
+  onboardingId: string;
+  employeeId: string;
+  taskIndex: number;
+  taskName: string;
+  department: string;
+  deadline: string;
+  daysOverdue: number;
+}

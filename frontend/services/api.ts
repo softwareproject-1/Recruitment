@@ -14,6 +14,18 @@ import {
   HiringStage,
   RecruitmentProgress,
   RequisitionProgress,
+  ChecklistTemplate,
+  OnboardingTracker,
+  ComplianceDocument,
+  ComplianceStatus,
+  SystemProvisioning,
+  AllReservations,
+  SignedContractDetails,
+  PayrollInitiationResult,
+  SigningBonusResult,
+  OverdueTask,
+  OnboardingTaskStatus,
+  TaskCategory,
 } from '../lib/types';
 
 // ==================== Auth API ====================
@@ -398,4 +410,174 @@ export const organizationApi = {
   
   createPosition: (data: any) => 
     axios.post('/organization-structure/positions', data),
+};
+
+// ==================== Onboarding API ====================
+export const onboardingApi = {
+  // ----- ONB-001: Checklist Templates -----
+  templates: {
+    create: (data: { 
+      name: string; 
+      departmentId?: string; 
+      tasks: { name: string; department: string; category?: string; daysFromStart: number; description?: string; priority?: number; requiresDocument?: boolean }[];
+      isDefault?: boolean;
+    }) => axios.post<ChecklistTemplate>('/onboarding/templates', data),
+    
+    getAll: () => axios.get<ChecklistTemplate[]>('/onboarding/templates'),
+    
+    getById: (templateId: string) => axios.get<ChecklistTemplate>(`/onboarding/templates/${templateId}`),
+    
+    delete: (templateId: string) => axios.delete<{ deleted: boolean; templateId: string }>(`/onboarding/templates/${templateId}`),
+    
+    applyToOnboarding: (onboardingId: string, templateId: string, startDate: string) =>
+      axios.post<OnboardingTracker>(`/onboarding/tracker/${onboardingId}/apply-template`, { templateId, startDate }),
+  },
+
+  // ----- ONB-002: Contract Access & Employee Profile -----
+  contracts: {
+    getDetails: (contractId: string) => axios.get<SignedContractDetails>(`/onboarding/contracts/${contractId}`),
+    
+    createEmployee: (contractId: string, data: { 
+      department: string; 
+      position: string; 
+      startDate: string;
+      managerId?: string;
+    }) => axios.post(`/onboarding/contracts/${contractId}/create-employee`, data),
+    
+    uploadSigned: (contractId: string, data: {
+      signatureUrl: string;
+      signedAt?: string;
+    }) => axios.post(`/onboarding/contracts/${contractId}/upload-signed`, data),
+  },
+
+  // ----- ONB-004: Tracker -----
+  tracker: {
+    getAll: () => axios.get<OnboardingTracker[]>('/onboarding/all'),
+    
+    getByOnboardingId: (onboardingId: string) => axios.get<OnboardingTracker>(`/onboarding/tracker/${onboardingId}`),
+    
+    getByEmployeeId: (employeeId: string) => axios.get<OnboardingTracker>(`/onboarding/tracker/employee/${employeeId}`),
+    
+    updateTaskStatus: (onboardingId: string, taskIndex: number, data: { 
+      status: OnboardingTaskStatus; 
+      notes?: string; 
+    }) => axios.put<OnboardingTracker>(`/onboarding/${onboardingId}/tasks/${taskIndex}/status`, data),
+    
+    completeTask: (onboardingId: string, taskIndex: number, data: { 
+      completedBy: string; 
+      notes?: string; 
+    }) => axios.post<OnboardingTracker>(`/onboarding/${onboardingId}/tasks/${taskIndex}/complete`, data),
+  },
+
+  // ----- ONB-005: Reminders -----
+  reminders: {
+    sendTaskReminder: (onboardingId: string, taskIndex: number) =>
+      axios.post<{ sent: boolean; message: string }>(`/onboarding/${onboardingId}/tasks/${taskIndex}/remind`),
+    
+    getOverdueTasks: () => axios.get<OverdueTask[]>('/onboarding/overdue-tasks'),
+    
+    sendBulkReminders: () => axios.post<{ remindersSent: number; tasksReminded: { onboardingId: string; taskIndex: number; taskName: string }[] }>('/onboarding/reminders/send-bulk'),
+  },
+
+  // ----- ONB-007: Compliance Documents -----
+  documents: {
+    upload: (data: {
+      onboardingId: string;
+      documentType: string;
+      filePath: string;
+      documentName: string;
+    }) => axios.post<ComplianceDocument>('/onboarding/documents/upload', data),
+    
+    verify: (documentId: string, data: {
+      verified: boolean;
+      verifiedBy: string;
+      rejectionReason?: string;
+    }) => axios.post<ComplianceDocument>(`/onboarding/documents/${documentId}/verify`, data),
+    
+    getComplianceStatus: (onboardingId: string) => axios.get<ComplianceStatus>(`/onboarding/compliance/${onboardingId}`),
+  },
+
+  // ----- ONB-009: System Access Provisioning -----
+  provisioning: {
+    requestAccess: (onboardingId: string, data: {
+      systems: string[];
+      requestedBy: string;
+      priority?: 'low' | 'normal' | 'high';
+    }) => axios.post(`/onboarding/${onboardingId}/provision-access`, data),
+    
+    getStatus: (onboardingId: string) => axios.get<SystemProvisioning>(`/onboarding/${onboardingId}/provisioning-status`),
+  },
+
+  // ----- ONB-012: Equipment/Desk/Access Card Reservations -----
+  reservations: {
+    reserveEquipment: (onboardingId: string, data: {
+      itemName: string;
+      quantity?: number;
+      notes?: string;
+      requestedBy: string;
+    }) => axios.post(`/onboarding/${onboardingId}/reserve-equipment`, data),
+    
+    reserveDesk: (onboardingId: string, data: {
+      building?: string;
+      floor?: string;
+      preferredLocation?: string;
+      requestedBy: string;
+    }) => axios.post(`/onboarding/${onboardingId}/reserve-desk`, data),
+    
+    reserveAccessCard: (onboardingId: string, data: {
+      accessLevel: string;
+      areas?: string[];
+      requestedBy: string;
+    }) => axios.post(`/onboarding/${onboardingId}/reserve-access-card`, data),
+    
+    getAll: (onboardingId: string) => axios.get<AllReservations>(`/onboarding/${onboardingId}/reservations`),
+  },
+
+  // ----- ONB-013: Automated Provisioning & Revocation -----
+  automation: {
+    scheduleProvisioning: (onboardingId: string, data: {
+      scheduledDate: string;
+      systems: string[];
+    }) => axios.post<{ scheduled: boolean; scheduledFor: string; systems: string[]; taskId: string }>(`/onboarding/${onboardingId}/schedule-provisioning`, data),
+    
+    scheduleRevocation: (data: {
+      employeeId: string;
+      scheduledDate: string;
+      reason?: string;
+    }) => axios.post<{ scheduled: boolean; scheduledFor: string; taskId: string }>('/onboarding/schedule-revocation', data),
+  },
+
+  // ----- ONB-018: Payroll Initiation -----
+  payroll: {
+    initiate: (onboardingId: string, data: {
+      employeeId: string;
+      contractId: string;
+      effectiveDate?: string;
+    }) => axios.post<PayrollInitiationResult>(`/onboarding/${onboardingId}/initiate-payroll`, data),
+  },
+
+  // ----- ONB-019: Signing Bonus -----
+  signingBonus: {
+    process: (onboardingId: string, data: {
+      employeeId: string;
+      contractId: string;
+      paymentDate?: string;
+    }) => axios.post<SigningBonusResult>(`/onboarding/${onboardingId}/process-signing-bonus`, data),
+  },
+
+  // ----- Forms Upload -----
+  forms: {
+    upload: (onboardingId: string, data: {
+      formType: string;
+      formUrl: string;
+      fileName: string;
+      taskIndex?: number;
+    }) => axios.post(`/onboarding/${onboardingId}/forms/upload`, data),
+  },
+
+  // ----- Cancel Onboarding -----
+  cancel: (onboardingId: string, data: {
+    reason: string;
+    cancelledBy: string;
+  }) => axios.delete(`/onboarding/${onboardingId}`, { data }),
 };

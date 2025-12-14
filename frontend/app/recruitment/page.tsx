@@ -24,8 +24,12 @@ import {
   X as XIcon,
   AlertCircle,
   Trash2,
+  Upload,
+  Bell,
+  CreditCard,
+  Shield,
 } from 'lucide-react';
-import { recruitmentApi } from '../../services/api';
+import { recruitmentApi, onboardingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { mockOnboardingTasks, mockOffboardingCases } from '../../lib/api';
 import { 
@@ -38,6 +42,14 @@ import {
   Interview,
   Offer,
   PipelineColumn,
+  OnboardingTracker,
+  OnboardingTaskStatus,
+  OnboardingTaskItem,
+  ChecklistTemplate,
+  ChecklistTaskTemplate,
+  ComplianceDocument,
+  Reservation,
+  SystemProvisioning,
 } from '../../lib/types';
 
 // Map backend stage/status to UI column
@@ -167,6 +179,66 @@ export default function Recruitment() {
     offerExpiry: '',
   });
 
+  // Onboarding States
+  const [onboardingTab, setOnboardingTab] = useState<'tracker' | 'templates' | 'documents' | 'resources'>('tracker');
+  const [onboardings, setOnboardings] = useState<OnboardingTracker[]>([]);
+  const [selectedOnboarding, setSelectedOnboarding] = useState<OnboardingTracker | null>(null);
+  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>([]);
+  const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>([]);
+  const [provisioning, setProvisioning] = useState<SystemProvisioning | null>(null);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [allReservations, setAllReservations] = useState<any>(null);
+  
+  // Onboarding Modals
+  const [isCreateTemplateModalOpen, setIsCreateTemplateModalOpen] = useState(false);
+  const [isUploadDocumentModalOpen, setIsUploadDocumentModalOpen] = useState(false);
+  const [isReserveResourceModalOpen, setIsReserveResourceModalOpen] = useState(false);
+  const [isProvisionAccessModalOpen, setIsProvisionAccessModalOpen] = useState(false);
+  const [isApplyTemplateModalOpen, setIsApplyTemplateModalOpen] = useState(false);
+  const [isDeleteTemplateConfirmOpen, setIsDeleteTemplateConfirmOpen] = useState(false);
+  const [templateToDelete, setTemplateToDelete] = useState<ChecklistTemplate | null>(null);
+  
+  // Onboarding Forms
+  const [templateFormData, setTemplateFormData] = useState({
+    name: '',
+    departmentId: '',
+    isDefault: false,
+    tasks: [] as { name: string; department: string; category: string; daysFromStart: number; description: string }[],
+  });
+  const [newTask, setNewTask] = useState({
+    name: '',
+    department: '',
+    category: 'HR',
+    daysFromStart: 1,
+    description: '',
+  });
+  
+  const [documentFormData, setDocumentFormData] = useState({
+    documentType: 'ID',
+    documentUrl: '',
+    fileName: '',
+  });
+  
+  const [resourceFormData, setResourceFormData] = useState({
+    type: 'equipment' as 'equipment' | 'desk' | 'access_card',
+    itemName: '',
+    notes: '',
+    building: '',
+    floor: '',
+    accessLevel: 'standard',
+    areas: [] as string[],
+  });
+  
+  const [applyTemplateForm, setApplyTemplateForm] = useState({
+    templateId: '',
+    startDate: new Date().toISOString().split('T')[0],
+  });
+  
+  const [provisionAccessForm, setProvisionAccessForm] = useState({
+    systems: [] as string[],
+    priority: 'normal' as 'low' | 'normal' | 'high',
+  });
+
   // Data Fetching
   const fetchApplications = useCallback(async () => {
     try {
@@ -215,6 +287,35 @@ export default function Recruitment() {
     }
   }, []);
 
+  const fetchOnboardings = useCallback(async () => {
+    try {
+      const response = await onboardingApi.tracker.getAll();
+      setOnboardings(response.data);
+    } catch (err: any) {
+      console.error('Failed to fetch onboardings:', err);
+      // Don't throw, just log - prevents redirect loop
+      if (err.response?.status !== 401) {
+        // Only show error for non-auth issues
+        const errorMsg = err.response?.data?.message || 'Could not load onboarding data';
+        console.warn(errorMsg);
+      }
+    }
+  }, []);
+
+  const fetchChecklistTemplates = useCallback(async () => {
+    try {
+      const response = await onboardingApi.templates.getAll();
+      setChecklistTemplates(response.data);
+    } catch (err: any) {
+      console.error('Failed to fetch checklist templates:', err);
+      // Don't throw, just log - prevents redirect loop
+      if (err.response?.status !== 401) {
+        const errorMsg = err.response?.data?.message || 'Could not load templates';
+        console.warn(errorMsg);
+      }
+    }
+  }, []);
+
   const refreshData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -236,10 +337,35 @@ export default function Recruitment() {
     }
   }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers]);
 
-  // Disabled auto-fetch - use Refresh button instead
-  // useEffect(() => {
-  //   refreshData();
-  // }, []);
+  const refreshOnboardingData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      await Promise.all([
+        fetchOnboardings(),
+        fetchChecklistTemplates(),
+      ]);
+    } catch (err: any) {
+      console.error('Failed to refresh onboarding data:', err);
+      // Only set error if it's not an auth issue (auth issues are handled by interceptor)
+      if (err.response?.status !== 401 && err.response?.status !== 403) {
+        setError('Failed to load onboarding data. Please try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchOnboardings, fetchChecklistTemplates]);
+
+  // Fetch onboarding data when view changes to onboarding
+  useEffect(() => {
+    if (currentView === 'onboarding' && user) {
+      // Only fetch if user is logged in
+      refreshOnboardingData();
+    } else if (currentView === 'onboarding' && !user) {
+      // Show message if not logged in
+      setError('Please log in to view onboarding data');
+    }
+  }, [currentView, user, refreshOnboardingData]);
 
   // Pipeline Logic
   const columns: PipelineColumn[] = ['Applied', 'Interview', 'Offer', 'Hired', 'Rejected'];
@@ -370,14 +496,14 @@ export default function Recruitment() {
     }
   };
 
-  const handleDeleteTemplate = async (templateId: string) => {
+  const handleDeleteJobTemplate = async (templateId: string) => {
     if (!confirm('Are you sure you want to delete this job template?')) return;
     try {
       await recruitmentApi.templates.delete(templateId);
       await fetchTemplates();
     } catch (err) {
-      console.error('Failed to delete template:', err);
-      setError('Failed to delete template.');
+      console.error('Failed to delete job template:', err);
+      setError('Failed to delete job template.');
     }
   };
 
@@ -537,6 +663,310 @@ export default function Recruitment() {
       setError(errorMsg);
     }
   };
+
+  // Onboarding Handlers
+  const handleCreateChecklistTemplate = async () => {
+    if (!templateFormData.name || templateFormData.tasks.length === 0) {
+      setError('Template name and at least one task are required');
+      return;
+    }
+    try {
+      // Map tasks to match backend DTO structure
+      const tasksPayload = templateFormData.tasks.map(task => ({
+        name: task.name,
+        department: task.department,
+        category: task.category,
+        daysFromStart: task.daysFromStart,
+        description: task.description,
+      }));
+      
+      await onboardingApi.templates.create({
+        name: templateFormData.name,
+        departmentId: templateFormData.departmentId || undefined,
+        isDefault: templateFormData.isDefault,
+        tasks: tasksPayload,
+      });
+      setIsCreateTemplateModalOpen(false);
+      setTemplateFormData({
+        name: '',
+        departmentId: '',
+        isDefault: false,
+        tasks: [],
+      });
+      setNewTask({
+        name: '',
+        department: '',
+        category: 'HR',
+        daysFromStart: 1,
+        description: '',
+      });
+      await fetchChecklistTemplates();
+    } catch (err: any) {
+      console.error('Failed to create template:', err);
+      const errorMsg = err.response?.data?.message || 'Failed to create template';
+      setError(Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg);
+    }
+  };
+
+  const handleAddTask = () => {
+    if (!newTask.name || !newTask.department) {
+      return;
+    }
+    setTemplateFormData({
+      ...templateFormData,
+      tasks: [...templateFormData.tasks, { ...newTask }],
+    });
+    setNewTask({
+      name: '',
+      department: '',
+      category: 'HR',
+      daysFromStart: 1,
+      description: '',
+    });
+  };
+
+  const handleRemoveTask = (index: number) => {
+    setTemplateFormData({
+      ...templateFormData,
+      tasks: templateFormData.tasks.filter((_, i) => i !== index),
+    });
+  };
+
+  const handleCompleteOnboardingTask = async (onboardingId: string, taskIndex: number) => {
+    try {
+      await onboardingApi.tracker.completeTask(onboardingId, taskIndex, {
+        completedBy: user?.id || 'system',
+      });
+      await refreshOnboardingData();
+      if (selectedOnboarding?.onboardingId === onboardingId) {
+        const updated = await onboardingApi.tracker.getByOnboardingId(onboardingId);
+        setSelectedOnboarding(updated.data);
+      }
+    } catch (err: any) {
+      console.error('Failed to complete task:', err);
+      setError(err.response?.data?.message || 'Failed to complete task');
+    }
+  };
+
+  // Delete Template Handler
+  const handleDeleteTemplate = async () => {
+    if (!templateToDelete) return;
+    try {
+      await onboardingApi.templates.delete(templateToDelete.templateId);
+      setIsDeleteTemplateConfirmOpen(false);
+      setTemplateToDelete(null);
+      await fetchChecklistTemplates();
+    } catch (err: any) {
+      console.error('Failed to delete template:', err);
+      setError(err.response?.data?.message || 'Failed to delete template');
+    }
+  };
+
+  // Apply Template to Onboarding Handler
+  const handleApplyTemplate = async () => {
+    if (!selectedOnboarding || !applyTemplateForm.templateId) {
+      setError('Please select a template');
+      return;
+    }
+    try {
+      await onboardingApi.templates.applyToOnboarding(
+        selectedOnboarding.onboardingId,
+        applyTemplateForm.templateId,
+        applyTemplateForm.startDate
+      );
+      setIsApplyTemplateModalOpen(false);
+      setApplyTemplateForm({ templateId: '', startDate: new Date().toISOString().split('T')[0] });
+      // Refresh the onboarding data
+      const updated = await onboardingApi.tracker.getByOnboardingId(selectedOnboarding.onboardingId);
+      setSelectedOnboarding(updated.data);
+      await refreshOnboardingData();
+    } catch (err: any) {
+      console.error('Failed to apply template:', err);
+      setError(err.response?.data?.message || 'Failed to apply template');
+    }
+  };
+
+  // Upload Document Handler (ONB-007)
+  const handleUploadDocument = async () => {
+    if (!selectedOnboarding || !documentFormData.documentUrl || !documentFormData.fileName) {
+      setError('Please fill in all document fields');
+      return;
+    }
+    try {
+      await onboardingApi.documents.upload({
+        onboardingId: selectedOnboarding.onboardingId,
+        documentType: documentFormData.documentType,
+        filePath: documentFormData.documentUrl,
+        documentName: documentFormData.fileName,
+      });
+      setIsUploadDocumentModalOpen(false);
+      setDocumentFormData({ documentType: 'ID', documentUrl: '', fileName: '' });
+      // Refresh compliance status
+      const status = await onboardingApi.documents.getComplianceStatus(selectedOnboarding.onboardingId);
+      setComplianceDocuments(status.data.uploadedDocuments || []);
+    } catch (err: any) {
+      console.error('Failed to upload document:', err);
+      setError(err.response?.data?.message || 'Failed to upload document');
+    }
+  };
+
+  // Reserve Equipment Handler (ONB-012)
+  const handleReserveEquipment = async () => {
+    if (!selectedOnboarding || !resourceFormData.itemName) {
+      setError('Please enter equipment name');
+      return;
+    }
+    try {
+      await onboardingApi.reservations.reserveEquipment(selectedOnboarding.onboardingId, {
+        itemName: resourceFormData.itemName,
+        notes: resourceFormData.notes,
+        requestedBy: user?.id || 'system',
+      });
+      setIsReserveResourceModalOpen(false);
+      setResourceFormData({ ...resourceFormData, itemName: '', notes: '' });
+      // Refresh reservations
+      const reservations = await onboardingApi.reservations.getAll(selectedOnboarding.onboardingId);
+      setAllReservations(reservations.data);
+    } catch (err: any) {
+      console.error('Failed to reserve equipment:', err);
+      setError(err.response?.data?.message || 'Failed to reserve equipment');
+    }
+  };
+
+  // Reserve Desk Handler (ONB-012)
+  const handleReserveDesk = async () => {
+    if (!selectedOnboarding) {
+      setError('No onboarding selected');
+      return;
+    }
+    try {
+      await onboardingApi.reservations.reserveDesk(selectedOnboarding.onboardingId, {
+        building: resourceFormData.building || undefined,
+        floor: resourceFormData.floor || undefined,
+        requestedBy: user?.id || 'system',
+      });
+      setIsReserveResourceModalOpen(false);
+      setResourceFormData({ ...resourceFormData, building: '', floor: '' });
+      // Refresh reservations
+      const reservations = await onboardingApi.reservations.getAll(selectedOnboarding.onboardingId);
+      setAllReservations(reservations.data);
+    } catch (err: any) {
+      console.error('Failed to reserve desk:', err);
+      setError(err.response?.data?.message || 'Failed to reserve desk');
+    }
+  };
+
+  // Reserve Access Card Handler (ONB-012)
+  const handleReserveAccessCard = async () => {
+    if (!selectedOnboarding) {
+      setError('No onboarding selected');
+      return;
+    }
+    try {
+      await onboardingApi.reservations.reserveAccessCard(selectedOnboarding.onboardingId, {
+        accessLevel: resourceFormData.accessLevel,
+        areas: resourceFormData.areas.length > 0 ? resourceFormData.areas : undefined,
+        requestedBy: user?.id || 'system',
+      });
+      setIsReserveResourceModalOpen(false);
+      setResourceFormData({ ...resourceFormData, accessLevel: 'standard', areas: [] });
+      // Refresh reservations
+      const reservations = await onboardingApi.reservations.getAll(selectedOnboarding.onboardingId);
+      setAllReservations(reservations.data);
+    } catch (err: any) {
+      console.error('Failed to reserve access card:', err);
+      setError(err.response?.data?.message || 'Failed to reserve access card');
+    }
+  };
+
+  // Provision Access Handler (ONB-009)
+  const handleProvisionAccess = async () => {
+    if (!selectedOnboarding || provisionAccessForm.systems.length === 0) {
+      setError('Please select at least one system');
+      return;
+    }
+    try {
+      await onboardingApi.provisioning.requestAccess(selectedOnboarding.onboardingId, {
+        systems: provisionAccessForm.systems,
+        requestedBy: user?.id || 'system',
+        priority: provisionAccessForm.priority,
+      });
+      setIsProvisionAccessModalOpen(false);
+      setProvisionAccessForm({ systems: [], priority: 'normal' });
+      // Refresh provisioning status
+      const status = await onboardingApi.provisioning.getStatus(selectedOnboarding.onboardingId);
+      setProvisioning(status.data);
+    } catch (err: any) {
+      console.error('Failed to provision access:', err);
+      setError(err.response?.data?.message || 'Failed to provision access');
+    }
+  };
+
+  // Send Task Reminder Handler (ONB-005)
+  const handleSendReminder = async (onboardingId: string, taskIndex: number) => {
+    try {
+      await onboardingApi.reminders.sendTaskReminder(onboardingId, taskIndex);
+      setError(null);
+      alert('Reminder sent successfully!');
+    } catch (err: any) {
+      console.error('Failed to send reminder:', err);
+      setError(err.response?.data?.message || 'Failed to send reminder');
+    }
+  };
+
+  // Initiate Payroll Handler (ONB-018)
+  const handleInitiatePayroll = async () => {
+    if (!selectedOnboarding) return;
+    try {
+      await onboardingApi.payroll.initiate(selectedOnboarding.onboardingId, {
+        employeeId: selectedOnboarding.employeeId,
+        contractId: selectedOnboarding.contractId,
+      });
+      alert('Payroll initiation triggered successfully!');
+    } catch (err: any) {
+      console.error('Failed to initiate payroll:', err);
+      setError(err.response?.data?.message || 'Failed to initiate payroll');
+    }
+  };
+
+  // Process Signing Bonus Handler (ONB-019)
+  const handleProcessSigningBonus = async () => {
+    if (!selectedOnboarding) return;
+    try {
+      await onboardingApi.signingBonus.process(selectedOnboarding.onboardingId, {
+        employeeId: selectedOnboarding.employeeId,
+        contractId: selectedOnboarding.contractId,
+      });
+      alert('Signing bonus processed successfully!');
+    } catch (err: any) {
+      console.error('Failed to process signing bonus:', err);
+      setError(err.response?.data?.message || 'Failed to process signing bonus');
+    }
+  };
+
+  // Load data when selecting an onboarding and switching tabs
+  useEffect(() => {
+    const loadOnboardingData = async () => {
+      if (selectedOnboarding && currentView === 'onboarding') {
+        try {
+          // Load compliance status for documents tab
+          const complianceStatus = await onboardingApi.documents.getComplianceStatus(selectedOnboarding.onboardingId);
+          setComplianceDocuments(complianceStatus.data.uploadedDocuments || []);
+          
+          // Load reservations for resources tab
+          const reservationsData = await onboardingApi.reservations.getAll(selectedOnboarding.onboardingId);
+          setAllReservations(reservationsData.data);
+          
+          // Load provisioning status
+          const provisioningData = await onboardingApi.provisioning.getStatus(selectedOnboarding.onboardingId);
+          setProvisioning(provisioningData.data);
+        } catch (err) {
+          console.error('Failed to load onboarding details:', err);
+        }
+      }
+    };
+    loadOnboardingData();
+  }, [selectedOnboarding, currentView]);
 
   const getStatusColor = (category: string) => {
     switch (category) {
@@ -766,7 +1196,7 @@ export default function Recruitment() {
                   {templates.map((template) => (
                     <div key={template._id} className="p-4 border border-slate-200 rounded-lg hover:shadow-md transition-shadow relative">
                       <button
-                        onClick={() => handleDeleteTemplate(template._id)}
+                        onClick={() => handleDeleteJobTemplate(template._id)}
                         className="absolute top-2 right-2 p-1.5 text-red-600 hover:text-red-800 hover:bg-red-50 rounded"
                         title="Delete Template"
                       >
@@ -1066,53 +1496,502 @@ export default function Recruitment() {
 
       {currentView === 'onboarding' && (
         <div className="space-y-6">
-          <Card title="Onboarding Track">
-            <div className="mb-4">
-              <label className="block text-slate-700 mb-2">Select New Hire</label>
-              <select className="w-full max-w-md px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="">Choose an employee...</option>
-                <option value="emp001">Sarah Johnson - EMP001</option>
-              </select>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              {mockOnboardingTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+          {/* Onboarding Sub-tabs */}
+          <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+            <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+              {[
+                { key: 'tracker', label: 'Tracker', icon: CheckCircle2 },
+                { key: 'templates', label: 'Templates', icon: FileText },
+                { key: 'documents', label: 'Documents', icon: FileText },
+                { key: 'resources', label: 'Resources', icon: Package },
+              ].map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  onClick={() => setOnboardingTab(key as typeof onboardingTab)}
+                  className={`px-4 py-2 rounded-md transition-colors flex items-center gap-2 ${
+                    onboardingTab === key
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  <div className="flex items-center gap-4">
-                    <div className={`p-2 rounded-lg ${getStatusColor(task.category)}`}>
-                      {getCategoryIcon(task.category)}
-                    </div>
-                    <div>
-                      <p className="text-slate-900">{task.task}</p>
-                      <p className="text-slate-600">Due: {task.dueDate}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <StatusBadge status={task.status} />
-                    {task.status === 'Completed' && (
-                      <CheckCircle2 className="w-5 h-5 text-green-600" />
-                    )}
-                  </div>
-                </div>
+                  <Icon className="w-4 h-4" />
+                  {label}
+                </button>
               ))}
             </div>
+            <button
+              onClick={refreshOnboardingData}
+              className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-slate-900 border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Refresh
+            </button>
+          </div>
 
-            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-green-800">Onboarding Progress</p>
-                  <p className="text-green-600">3/3 tasks completed</p>
+          {/* ========== TRACKER TAB ========== */}
+          {onboardingTab === 'tracker' && (
+            <div className="space-y-4">
+              <Card title="Onboarding Tracker">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-slate-200">
+                        <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Employee</th>
+                        <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Tasks</th>
+                        <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
+                        <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Progress</th>
+                        <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {onboardings.map((onboarding) => (
+                        <tr key={onboarding.onboardingId} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="font-medium text-slate-900">
+                                {onboarding.employeeName || onboarding.employeeId.slice(-6).toUpperCase()}
+                              </p>
+                              <p className="text-xs text-slate-500 font-mono">{onboarding.employeeId.slice(-8)}</p>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {onboarding.completedTasks}/{onboarding.totalTasks} completed
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusBadge status={onboarding.completed ? 'Completed' : 'In Progress'} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 bg-slate-200 rounded-full h-2 max-w-[100px]">
+                                <div 
+                                  className="bg-green-600 h-2 rounded-full" 
+                                  style={{ width: `${onboarding.progressPercentage}%` }}
+                                />
+                              </div>
+                              <span className="text-sm text-slate-600">{onboarding.progressPercentage}%</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <button
+                              onClick={() => setSelectedOnboarding(onboarding)}
+                              className="text-sm text-blue-600 hover:text-blue-800"
+                            >
+                              View Details
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {onboardings.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-slate-500">
+                            No onboarding records found. Click Refresh to load data.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="text-green-600">100%</div>
-              </div>
-              <div className="mt-3 w-full bg-green-200 rounded-full h-2">
-                <div className="bg-green-600 h-2 rounded-full" style={{ width: '100%' }} />
-              </div>
+              </Card>
+
+              {/* Selected Onboarding Details */}
+              {selectedOnboarding && (
+                <Card title={`Onboarding Details - ${selectedOnboarding.employeeName || selectedOnboarding.employeeId.slice(-6).toUpperCase()}`}>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-4 gap-4 mb-6">
+                      <div>
+                        <label className="text-sm text-slate-500">Employee ID</label>
+                        <p className="font-medium text-slate-900 font-mono">{selectedOnboarding.employeeId.slice(-8)}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm text-slate-500">Contract ID</label>
+                        <p className="font-medium text-slate-900 font-mono">{selectedOnboarding.contractId.slice(-8)}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm text-slate-500">Completed</label>
+                        <StatusBadge status={selectedOnboarding.completed ? 'Completed' : 'In Progress'} />
+                      </div>
+                      <div>
+                        <label className="text-sm text-slate-500">Overdue Tasks</label>
+                        <p className={`font-medium ${selectedOnboarding.overdueTasks > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                          {selectedOnboarding.overdueTasks}
+                        </p>
+                      </div>
+                    </div>
+
+                    <h3 className="text-lg font-semibold text-slate-900 mb-3">Tasks ({(selectedOnboarding.tasks || []).length})</h3>
+                    <div className="space-y-3">
+                      {(selectedOnboarding.tasks || []).map((task, index) => (
+                        <div
+                          key={index}
+                          className="flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="flex items-center gap-4 flex-1">
+                            <div className={`p-2 rounded-lg ${
+                              task.department === 'HR' ? 'bg-blue-50 text-blue-600' :
+                              task.department === 'IT' ? 'bg-purple-50 text-purple-600' :
+                              task.department === 'Admin' ? 'bg-green-50 text-green-600' :
+                              task.department === 'Legal' ? 'bg-amber-50 text-amber-600' :
+                              'bg-slate-50 text-slate-600'
+                            }`}>
+                              {task.department === 'HR' ? <Users className="w-4 h-4" /> :
+                               task.department === 'IT' ? <Key className="w-4 h-4" /> :
+                               task.department === 'Admin' ? <Package className="w-4 h-4" /> :
+                               <FileText className="w-4 h-4" />}
+                            </div>
+                            <div className="flex-1">
+                              <p className="text-slate-900 font-medium">{task.name}</p>
+                              <p className="text-sm text-slate-500">Department: {task.department}</p>
+                              {task.deadline && (
+                                <p className="text-sm text-slate-500">
+                                  Due: {new Date(task.deadline).toLocaleDateString()}
+                                </p>
+                              )}
+                              {task.notes && (
+                                <p className="text-sm text-slate-400 italic">{task.notes}</p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <StatusBadge status={task.status} />
+                            {task.status === OnboardingTaskStatus.COMPLETED && (
+                              <CheckCircle2 className="w-5 h-5 text-green-600" />
+                            )}
+                            {task.status !== OnboardingTaskStatus.COMPLETED && (
+                              <>
+                                <button
+                                  onClick={() => handleSendReminder(selectedOnboarding.onboardingId, index)}
+                                  className="text-sm text-amber-600 hover:text-amber-800"
+                                  title="Send Reminder (ONB-005)"
+                                >
+                                  <Bell className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleCompleteOnboardingTask(selectedOnboarding.onboardingId, index)}
+                                  className="text-sm text-green-600 hover:text-green-800"
+                                >
+                                  Mark Complete
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-green-800 font-medium">Onboarding Progress</p>
+                          <p className="text-green-600">
+                            {selectedOnboarding.completedTasks}/{selectedOnboarding.totalTasks} tasks completed
+                          </p>
+                        </div>
+                        <div className="text-green-600 text-2xl font-bold">
+                          {selectedOnboarding.progressPercentage}%
+                        </div>
+                      </div>
+                      <div className="mt-3 w-full bg-green-200 rounded-full h-2">
+                        <div 
+                          className="bg-green-600 h-2 rounded-full" 
+                          style={{ width: `${selectedOnboarding.progressPercentage}%` }} 
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() => setSelectedOnboarding(null)}
+                        className="px-4 py-2 text-slate-600 hover:text-slate-800"
+                      >
+                        Close Details
+                      </button>
+                    </div>
+                    
+                    {/* Apply Template Button (ONB-001) */}
+                    <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                      <h4 className="font-semibold text-slate-900 mb-3">Apply Checklist Template (ONB-001)</h4>
+                      <button
+                        onClick={() => setIsApplyTemplateModalOpen(true)}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                      >
+                        Apply Template to Onboarding
+                      </button>
+                    </div>
+                  </div>
+                </Card>
+              )}
             </div>
-          </Card>
+          )}
+
+          {/* ========== TEMPLATES TAB ========== */}
+          {onboardingTab === 'templates' && (
+            <Card 
+              title="Checklist Templates"
+              action={
+                <button 
+                  onClick={() => setIsCreateTemplateModalOpen(true)}
+                  className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800"
+                >
+                  + Create Template
+                </button>
+              }
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {checklistTemplates.map((template) => (
+                  <div key={template.templateId} className="p-4 border border-slate-200 rounded-lg hover:bg-slate-50">
+                    <div className="flex items-start justify-between mb-3">
+                      <div>
+                        <h3 className="font-semibold text-slate-900">{template.name}</h3>
+                        {template.departmentId && (
+                          <p className="text-sm text-slate-600">Dept: {template.departmentId}</p>
+                        )}
+                      </div>
+                      {template.isDefault && (
+                        <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded">
+                          Default
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-slate-600 mb-3">{(template.tasks || []).length} tasks</p>
+                    <div className="space-y-1">
+                      {(template.tasks || []).slice(0, 3).map((task, idx) => (
+                        <div key={idx} className="text-sm text-slate-600 flex items-center gap-2">
+                          <div className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                          {task.name} <span className="text-slate-400">({task.department})</span>
+                        </div>
+                      ))}
+                      {(template.tasks || []).length > 3 && (
+                        <p className="text-sm text-slate-500 italic">
+                          +{(template.tasks || []).length - 3} more tasks
+                        </p>
+                      )}
+                    </div>
+                    <div className="mt-3 pt-3 border-t border-slate-200 flex justify-end">
+                      <button
+                        onClick={() => {
+                          setTemplateToDelete(template);
+                          setIsDeleteTemplateConfirmOpen(true);
+                        }}
+                        className="text-sm text-red-600 hover:text-red-800 flex items-center gap-1"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {checklistTemplates.length === 0 && (
+                  <div className="col-span-2 py-8 text-center text-slate-500">
+                    No templates found. Click &quot;+ Create Template&quot; to get started!
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* ========== DOCUMENTS TAB ========== */}
+          {onboardingTab === 'documents' && (
+            <Card 
+              title="Compliance Documents (ONB-007)"
+              action={
+                selectedOnboarding && (
+                  <button 
+                    onClick={() => setIsUploadDocumentModalOpen(true)}
+                    className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Upload Document
+                  </button>
+                )
+              }
+            >
+              <div className="space-y-4">
+                <p className="text-slate-600">
+                  Manage compliance documents for all onboarding employees. Documents must be verified before the first working day.
+                </p>
+                
+                {!selectedOnboarding ? (
+                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                    <p className="text-amber-900">
+                      <strong>Note:</strong> Please select an onboarding record from the Tracker tab first to manage documents.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <p className="text-blue-900 text-sm">
+                        <strong>Selected:</strong> {selectedOnboarding.employeeName || selectedOnboarding.employeeId.slice(-6).toUpperCase()}
+                      </p>
+                    </div>
+                    
+                    {/* Document List */}
+                    <div className="space-y-3">
+                      <h4 className="font-medium text-slate-900">Uploaded Documents</h4>
+                      {complianceDocuments.length > 0 ? (
+                        complianceDocuments.map((doc: any, idx) => (
+                          <div key={idx} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg">
+                            <div className="flex items-center gap-3">
+                              <FileText className="w-5 h-5 text-slate-400" />
+                              <div>
+                                <p className="font-medium text-slate-900">{doc.fileName || doc.documentType}</p>
+                                <p className="text-sm text-slate-500">Type: {doc.documentType}</p>
+                              </div>
+                            </div>
+                            <StatusBadge status={doc.verified ? 'Verified' : 'Pending'} />
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-slate-500 text-sm py-4 text-center">No documents uploaded yet.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* ========== RESOURCES TAB ========== */}
+          {onboardingTab === 'resources' && (
+            <Card 
+              title="Resource Management (ONB-009, ONB-012)"
+              action={
+                selectedOnboarding && (
+                  <div className="flex gap-2">
+                    <button 
+                      onClick={() => setIsProvisionAccessModalOpen(true)}
+                      className="px-3 py-1.5 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 flex items-center gap-2"
+                    >
+                      <Shield className="w-4 h-4" />
+                      Provision Access
+                    </button>
+                    <button 
+                      onClick={() => {
+                        setResourceFormData({ ...resourceFormData, type: 'equipment' });
+                        setIsReserveResourceModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 bg-slate-900 text-white text-sm rounded-lg hover:bg-slate-800 flex items-center gap-2"
+                    >
+                      <Package className="w-4 h-4" />
+                      Reserve Resource
+                    </button>
+                  </div>
+                )
+              }
+            >
+              <div className="space-y-4">
+                <p className="text-slate-600">
+                  Reserve and track equipment, desk assignments, and access cards for new hires.
+                </p>
+                
+                {!selectedOnboarding ? (
+                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                    <p className="text-amber-900">
+                      <strong>Note:</strong> Please select an onboarding record from the Tracker tab first to manage resources.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                      <p className="text-blue-900 text-sm">
+                        <strong>Selected:</strong> {selectedOnboarding.employeeName || selectedOnboarding.employeeId.slice(-6).toUpperCase()}
+                      </p>
+                    </div>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {/* Equipment Section */}
+                      <div className="p-4 border border-slate-200 rounded-lg">
+                        <Package className="w-8 h-8 text-blue-600 mb-2" />
+                        <h3 className="font-semibold text-slate-900">Equipment</h3>
+                        <p className="text-sm text-slate-600 mt-1 mb-3">Laptops, monitors, accessories</p>
+                        {allReservations?.equipment?.length > 0 ? (
+                          <div className="space-y-2">
+                            {allReservations.equipment.map((item: any, idx: number) => (
+                              <div key={idx} className="text-sm p-2 bg-blue-50 rounded">
+                                <p className="font-medium">{item.itemName}</p>
+                                <StatusBadge status={item.status || 'Reserved'} />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-400">No equipment reserved</p>
+                        )}
+                      </div>
+                      
+                      {/* Desk Section */}
+                      <div className="p-4 border border-slate-200 rounded-lg">
+                        <Building2 className="w-8 h-8 text-green-600 mb-2" />
+                        <h3 className="font-semibold text-slate-900">Desk & Workspace</h3>
+                        <p className="text-sm text-slate-600 mt-1 mb-3">Office space assignments</p>
+                        {allReservations?.desk ? (
+                          <div className="text-sm p-2 bg-green-50 rounded">
+                            <p className="font-medium">{allReservations.desk.building || 'Main Building'}</p>
+                            <p className="text-slate-500">Floor: {allReservations.desk.floor || 'TBD'}</p>
+                            <StatusBadge status={allReservations.desk.status || 'pending'} />
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-400">No desk assigned</p>
+                        )}
+                      </div>
+                      
+                      {/* Access Card Section */}
+                      <div className="p-4 border border-slate-200 rounded-lg">
+                        <Key className="w-8 h-8 text-purple-600 mb-2" />
+                        <h3 className="font-semibold text-slate-900">Access Cards</h3>
+                        <p className="text-sm text-slate-600 mt-1 mb-3">Building and area access</p>
+                        {allReservations?.accessCard ? (
+                          <div className="text-sm p-2 bg-purple-50 rounded">
+                            <p className="font-medium">Level: {allReservations.accessCard.accessLevel || 'standard'}</p>
+                            <StatusBadge status={allReservations.accessCard.status || 'pending'} />
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-400">No access card assigned</p>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {/* System Provisioning Status */}
+                    {provisioning && (
+                      <div className="mt-4 p-4 border border-slate-200 rounded-lg">
+                        <h4 className="font-semibold text-slate-900 mb-2 flex items-center gap-2">
+                          <Shield className="w-5 h-5 text-purple-600" />
+                          System Provisioning Status
+                        </h4>
+                        <div className="grid grid-cols-2 gap-2">
+                          {provisioning.items?.map((item, idx: number) => (
+                            <div key={idx} className="text-sm p-2 bg-slate-50 rounded flex items-center justify-between">
+                              <span>{item.system}</span>
+                              <StatusBadge status={item.status === 'completed' ? 'Provisioned' : item.status} />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Actions for ONB-018, ONB-019 */}
+                    <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                      <h4 className="font-semibold text-slate-900 mb-3">Payroll & Benefits Actions</h4>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={handleInitiatePayroll}
+                          className="px-3 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 flex items-center gap-2"
+                        >
+                          <CreditCard className="w-4 h-4" />
+                          Initiate Payroll (ONB-018)
+                        </button>
+                        <button
+                          onClick={handleProcessSigningBonus}
+                          className="px-3 py-2 bg-amber-600 text-white text-sm rounded-lg hover:bg-amber-700 flex items-center gap-2"
+                        >
+                          <Gift className="w-4 h-4" />
+                          Process Signing Bonus (ONB-019)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
         </div>
       )}
 
@@ -1837,6 +2716,492 @@ export default function Recruitment() {
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Create Offer
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Create Checklist Template Modal */}
+      <Modal
+        isOpen={isCreateTemplateModalOpen}
+        onClose={() => {
+          setIsCreateTemplateModalOpen(false);
+          setTemplateFormData({ name: '', departmentId: '', isDefault: false, tasks: [] });
+          setNewTask({ name: '', department: '', category: 'HR', daysFromStart: 1, description: '' });
+        }}
+        title="Create Checklist Template"
+        size="lg"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Template Name *</label>
+              <input
+                type="text"
+                value={templateFormData.name}
+                onChange={(e) => setTemplateFormData({ ...templateFormData, name: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., Engineering Onboarding"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Department ID (Optional)</label>
+              <input
+                type="text"
+                value={templateFormData.departmentId}
+                onChange={(e) => setTemplateFormData({ ...templateFormData, departmentId: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., engineering"
+              />
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="isDefault"
+              checked={templateFormData.isDefault}
+              onChange={(e) => setTemplateFormData({ ...templateFormData, isDefault: e.target.checked })}
+              className="rounded border-slate-300"
+            />
+            <label htmlFor="isDefault" className="text-sm text-slate-700">Set as default template</label>
+          </div>
+
+          <div className="border-t border-slate-200 pt-4">
+            <h4 className="text-sm font-medium text-slate-900 mb-3">Add Tasks</h4>
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <input
+                type="text"
+                value={newTask.name}
+                onChange={(e) => setNewTask({ ...newTask, name: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                placeholder="Task name *"
+              />
+              <input
+                type="text"
+                value={newTask.department}
+                onChange={(e) => setNewTask({ ...newTask, department: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                placeholder="Department (e.g., HR, IT) *"
+              />
+              <select
+                value={newTask.category}
+                onChange={(e) => setNewTask({ ...newTask, category: e.target.value })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value="HR">HR</option>
+                <option value="IT">IT</option>
+                <option value="Admin">Admin</option>
+                <option value="Legal">Legal</option>
+                <option value="Training">Training</option>
+              </select>
+              <input
+                type="number"
+                min={1}
+                value={newTask.daysFromStart}
+                onChange={(e) => setNewTask({ ...newTask, daysFromStart: parseInt(e.target.value) || 1 })}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                placeholder="Days from start"
+              />
+            </div>
+            <div className="flex gap-3 mb-3">
+              <input
+                type="text"
+                value={newTask.description}
+                onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
+                className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                placeholder="Description (optional)"
+              />
+              <button
+                onClick={handleAddTask}
+                disabled={!newTask.name || !newTask.department}
+                className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              >
+                Add Task
+              </button>
+            </div>
+          </div>
+
+          {templateFormData.tasks.length > 0 && (
+            <div className="border border-slate-200 rounded-lg p-3">
+              <h4 className="text-sm font-medium text-slate-900 mb-2">Tasks ({templateFormData.tasks.length})</h4>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {templateFormData.tasks.map((task, index) => (
+                  <div key={index} className="flex items-center justify-between p-2 bg-slate-50 rounded">
+                    <div>
+                      <span className="font-medium text-sm">{task.name}</span>
+                      <span className="text-xs text-slate-500 ml-2">({task.department}, Day {task.daysFromStart})</span>
+                    </div>
+                    <button
+                      onClick={() => handleRemoveTask(index)}
+                      className="text-red-500 hover:text-red-700 text-sm"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+            <button
+              onClick={() => {
+                setIsCreateTemplateModalOpen(false);
+                setTemplateFormData({ name: '', departmentId: '', isDefault: false, tasks: [] });
+                setNewTask({ name: '', department: '', category: 'HR', daysFromStart: 1, description: '' });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleCreateChecklistTemplate}
+              disabled={!templateFormData.name || templateFormData.tasks.length === 0}
+              className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Create Template
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Delete Template Confirmation Modal */}
+      <Modal
+        isOpen={isDeleteTemplateConfirmOpen}
+        onClose={() => {
+          setIsDeleteTemplateConfirmOpen(false);
+          setTemplateToDelete(null);
+        }}
+        title="Delete Template"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-slate-600">
+            Are you sure you want to delete the template <strong>&quot;{templateToDelete?.name}&quot;</strong>? This action cannot be undone.
+          </p>
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={() => {
+                setIsDeleteTemplateConfirmOpen(false);
+                setTemplateToDelete(null);
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleDeleteTemplate}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+            >
+              Delete Template
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Apply Template Modal */}
+      <Modal
+        isOpen={isApplyTemplateModalOpen}
+        onClose={() => {
+          setIsApplyTemplateModalOpen(false);
+          setApplyTemplateForm({ templateId: '', startDate: new Date().toISOString().split('T')[0] });
+        }}
+        title="Apply Template to Onboarding"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Select Template *</label>
+            <select
+              value={applyTemplateForm.templateId}
+              onChange={(e) => setApplyTemplateForm({ ...applyTemplateForm, templateId: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select a template...</option>
+              {checklistTemplates.map((template) => (
+                <option key={template.templateId} value={template.templateId}>
+                  {template.name} ({(template.tasks || []).length} tasks)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Start Date *</label>
+            <input
+              type="date"
+              value={applyTemplateForm.startDate}
+              onChange={(e) => setApplyTemplateForm({ ...applyTemplateForm, startDate: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => {
+                setIsApplyTemplateModalOpen(false);
+                setApplyTemplateForm({ templateId: '', startDate: new Date().toISOString().split('T')[0] });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleApplyTemplate}
+              disabled={!applyTemplateForm.templateId}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            >
+              Apply Template
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Upload Document Modal (ONB-007) */}
+      <Modal
+        isOpen={isUploadDocumentModalOpen}
+        onClose={() => {
+          setIsUploadDocumentModalOpen(false);
+          setDocumentFormData({ documentType: 'ID', documentUrl: '', fileName: '' });
+        }}
+        title="Upload Compliance Document"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Document Type *</label>
+            <select
+              value={documentFormData.documentType}
+              onChange={(e) => setDocumentFormData({ ...documentFormData, documentType: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="ID">ID Document</option>
+              <option value="contract">Contract</option>
+              <option value="certificate">Certificate</option>
+              <option value="tax_form">Tax Form</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Document URL *</label>
+            <input
+              type="url"
+              value={documentFormData.documentUrl}
+              onChange={(e) => setDocumentFormData({ ...documentFormData, documentUrl: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="https://..."
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">File Name *</label>
+            <input
+              type="text"
+              value={documentFormData.fileName}
+              onChange={(e) => setDocumentFormData({ ...documentFormData, fileName: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g., passport.pdf"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => {
+                setIsUploadDocumentModalOpen(false);
+                setDocumentFormData({ documentType: 'ID', documentUrl: '', fileName: '' });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleUploadDocument}
+              disabled={!documentFormData.documentUrl || !documentFormData.fileName}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            >
+              Upload Document
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Reserve Resource Modal (ONB-012) */}
+      <Modal
+        isOpen={isReserveResourceModalOpen}
+        onClose={() => {
+          setIsReserveResourceModalOpen(false);
+          setResourceFormData({ type: 'equipment', itemName: '', notes: '', building: '', floor: '', accessLevel: 'standard', areas: [] });
+        }}
+        title="Reserve Resource"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Resource Type *</label>
+            <select
+              value={resourceFormData.type}
+              onChange={(e) => setResourceFormData({ ...resourceFormData, type: e.target.value as any })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="equipment">Equipment</option>
+              <option value="desk">Desk & Workspace</option>
+              <option value="access_card">Access Card</option>
+            </select>
+          </div>
+
+          {resourceFormData.type === 'equipment' && (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Item Name *</label>
+                <input
+                  type="text"
+                  value={resourceFormData.itemName}
+                  onChange={(e) => setResourceFormData({ ...resourceFormData, itemName: e.target.value })}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g., MacBook Pro 14-inch"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Notes</label>
+                <textarea
+                  value={resourceFormData.notes}
+                  onChange={(e) => setResourceFormData({ ...resourceFormData, notes: e.target.value })}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  rows={2}
+                  placeholder="Additional notes..."
+                />
+              </div>
+            </>
+          )}
+
+          {resourceFormData.type === 'desk' && (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Building</label>
+                <input
+                  type="text"
+                  value={resourceFormData.building}
+                  onChange={(e) => setResourceFormData({ ...resourceFormData, building: e.target.value })}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g., Main Building"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Floor</label>
+                <input
+                  type="text"
+                  value={resourceFormData.floor}
+                  onChange={(e) => setResourceFormData({ ...resourceFormData, floor: e.target.value })}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g., 3rd Floor"
+                />
+              </div>
+            </>
+          )}
+
+          {resourceFormData.type === 'access_card' && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Access Level</label>
+              <select
+                value={resourceFormData.accessLevel}
+                onChange={(e) => setResourceFormData({ ...resourceFormData, accessLevel: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="standard">Standard</option>
+                <option value="elevated">Elevated</option>
+                <option value="full">Full Access</option>
+              </select>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => {
+                setIsReserveResourceModalOpen(false);
+                setResourceFormData({ type: 'equipment', itemName: '', notes: '', building: '', floor: '', accessLevel: 'standard', areas: [] });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                if (resourceFormData.type === 'equipment') handleReserveEquipment();
+                else if (resourceFormData.type === 'desk') handleReserveDesk();
+                else if (resourceFormData.type === 'access_card') handleReserveAccessCard();
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            >
+              Reserve Resource
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Provision Access Modal (ONB-009) */}
+      <Modal
+        isOpen={isProvisionAccessModalOpen}
+        onClose={() => {
+          setIsProvisionAccessModalOpen(false);
+          setProvisionAccessForm({ systems: [], priority: 'normal' });
+        }}
+        title="Provision System Access"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">Select Systems to Provision *</label>
+            <div className="space-y-2">
+              {['Email', 'Slack', 'JIRA', 'GitHub', 'Confluence', 'Payroll System', 'HR Portal'].map((system) => (
+                <label key={system} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={provisionAccessForm.systems.includes(system)}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setProvisionAccessForm({
+                          ...provisionAccessForm,
+                          systems: [...provisionAccessForm.systems, system],
+                        });
+                      } else {
+                        setProvisionAccessForm({
+                          ...provisionAccessForm,
+                          systems: provisionAccessForm.systems.filter((s) => s !== system),
+                        });
+                      }
+                    }}
+                    className="rounded border-slate-300"
+                  />
+                  <span className="text-sm text-slate-700">{system}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+            <select
+              value={provisionAccessForm.priority}
+              onChange={(e) => setProvisionAccessForm({ ...provisionAccessForm, priority: e.target.value as any })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="low">Low</option>
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => {
+                setIsProvisionAccessModalOpen(false);
+                setProvisionAccessForm({ systems: [], priority: 'normal' });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleProvisionAccess}
+              disabled={provisionAccessForm.systems.length === 0}
+              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50"
+            >
+              Provision Access
             </button>
           </div>
         </div>
