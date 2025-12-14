@@ -293,11 +293,44 @@ export class RecruitmentService {
   }
 
   async getAllApplications(): Promise<ApplicationDocument[]> {
-    return this.applicationModel
+    const applications = await this.applicationModel
       .find()
       .populate('candidateId')
       .populate('requisitionId')
       .exec();
+    
+    // Helper function to extract candidateId string whether populated or not
+    const getCandidateIdString = (candidateId: any): string | null => {
+      if (!candidateId) return null;
+      // If populated, candidateId is an object with _id
+      if (candidateId._id) return candidateId._id.toString();
+      // If not populated, candidateId is the ObjectId directly
+      return candidateId.toString();
+    };
+    
+    // REC-030: Check which applications are referrals
+    const candidateIdStrings = applications
+      .map(app => getCandidateIdString(app.candidateId))
+      .filter((id): id is string => id != null);
+    
+    // Convert to ObjectIds for the query
+    const candidateObjectIds = candidateIdStrings.map(id => new Types.ObjectId(id));
+    
+    const referrals = await this.referralModel
+      .find({ candidateId: { $in: candidateObjectIds } })
+      .exec();
+    
+    const referredCandidateIds = new Set(
+      referrals.map(ref => ref.candidateId.toString())
+    );
+    
+    // Mark applications as referrals - add isReferral property dynamically
+    return applications.map(app => {
+      const appObj: any = app.toObject();
+      const candIdStr = getCandidateIdString(app.candidateId);
+      appObj.isReferral = candIdStr && referredCandidateIds.has(candIdStr);
+      return appObj;
+    }) as ApplicationDocument[];
   }
 
   async getApplicationsByRequisition(requisitionId: string): Promise<ApplicationDocument[]> {

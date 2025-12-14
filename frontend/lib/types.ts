@@ -111,6 +111,8 @@ export interface Application {
   assignedHr?: string;
   currentStage: ApplicationStage;
   status: ApplicationStatus;
+  isReferral?: boolean;
+  resumeUrl?: string;
   createdAt: string;
   updatedAt: string;
 }
