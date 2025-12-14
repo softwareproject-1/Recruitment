@@ -34,9 +34,11 @@ export class AuthController {
         maxAge: 24 * 60 * 60 * 1000,
       });
 
+      // Return the access_token in response body as well for frontend localStorage storage
       return {
         statusCode: HttpStatus.OK,
         message: 'Login successful',
+        access_token: result.access_token,
         user: result.payload,
       };
     } catch (error) {

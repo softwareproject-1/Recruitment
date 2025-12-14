@@ -124,6 +124,22 @@ export class OnboardingController {
   }
 
   /**
+   * DELETE /onboarding/templates/:templateId
+   * 
+   * Delete a checklist template.
+   * 
+   * @param templateId - The template ID to delete
+   * @returns { deleted: boolean, templateId: string }
+   */
+  @Delete('templates/:templateId')
+  @Roles(SystemRole.HR_MANAGER)
+  async deleteChecklistTemplate(
+    @Param('templateId') templateId: string,
+  ): Promise<{ deleted: boolean; templateId: string }> {
+    return this.onboardingService.deleteChecklistTemplate(templateId);
+  }
+
+  /**
    * POST /onboarding/tracker/:onboardingId/apply-template
    * 
    * Apply a template to an existing onboarding.

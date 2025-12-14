@@ -310,6 +310,19 @@ export class OnboardingService {
   }
 
   /**
+   * Delete a checklist template by ID
+   */
+  async deleteChecklistTemplate(templateId: string): Promise<{ deleted: boolean; templateId: string }> {
+    const doc = await this.documentModel.findById(templateId).exec();
+    if (!doc || !doc.filePath.startsWith(this.TEMPLATE_PREFIX)) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+
+    await this.documentModel.findByIdAndDelete(templateId).exec();
+    return { deleted: true, templateId };
+  }
+
+  /**
    * Apply a template to an onboarding
    */
   async applyTemplateToOnboarding(
