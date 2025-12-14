@@ -50,23 +50,38 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(false); // Start with false - no loading state
+  const [isLoading, setIsLoading] = useState(true); // Start with true while checking auth
 
-  // Disabled auth check on mount - can be re-enabled later
-  // useEffect(() => {
-  //   checkAuth();
-  // }, []);
+  // Check authentication on mount to restore session
+  useEffect(() => {
+    checkAuth();
+  }, []);
 
   const checkAuth = async () => {
     setIsLoading(true);
     try {
+      // Only check auth if we have a token
+      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      if (!token) {
+        setUser(null);
+        setIsLoading(false);
+        return;
+      }
+      
       const response = await axios.get('/auth/me');
       if (response.data && response.data.user) {
         setUser(response.data.user);
+        console.log('Auth check successful:', response.data.user.firstName);
       } else if (response.data) {
         setUser(response.data);
+        console.log('Auth check successful');
       }
-    } catch (error) {
+    } catch (error: any) {
+      console.warn('Auth check failed:', error.response?.status);
+      // If token is invalid, clear it
+      if (error.response?.status === 401) {
+        localStorage.removeItem('authToken');
+      }
       setUser(null);
     } finally {
       setIsLoading(false);
@@ -86,8 +101,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       const response = await axios.post('/auth/login', payload);
       
+      // Store the JWT token in localStorage
+      if (response.data && response.data.access_token) {
+        localStorage.setItem('authToken', response.data.access_token);
+        console.log('Token stored successfully');
+      }
+      
+      // Set user data from response
       if (response.data && response.data.user) {
         setUser(response.data.user);
+        console.log('User logged in:', response.data.user.firstName, response.data.user.lastName);
+        console.log('User roles:', response.data.user.roles);
       }
     } catch (error: any) {
       if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
@@ -113,8 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Role checking helpers
   const hasRole = (role: UserRole): boolean => {
-    // In development mode (no user), grant all roles
-    if (!user) return true;
+    if (!user) return false;
     return user?.roles?.includes(role) ?? false;
   };
 
