@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
+import RouteGuard from '../../components/RouteGuard';
 import { 
   UserPlus, 
   CheckCircle2, 
@@ -102,7 +103,12 @@ function getIdString(id: string | any): string {
 }
 
 export default function Recruitment() {
-  const { user, isHRManager, isHREmployee } = useAuth();
+  const { user, isHRManager, isHREmployee, isRecruiter, isSystemAdmin, hasPermission } = useAuth();
+  
+  // Check if user has recruitment access
+  const canManageRecruitment = hasPermission('manageRecruitment') || isHRManager() || isSystemAdmin() || isRecruiter();
+  const canViewOnboarding = hasPermission('manageOnboarding') || hasPermission('viewOnboarding') || isHRManager() || isSystemAdmin();
+  const canManageOffboarding = hasPermission('manageOffboarding') || isHRManager() || isSystemAdmin();
   
   // Main view tabs
   const [currentView, setCurrentView] = useState<'pipeline' | 'onboarding' | 'offboarding'>('pipeline');
@@ -1178,6 +1184,10 @@ export default function Recruitment() {
   };
 
   return (
+    <RouteGuard 
+      requiredRoles={['System Admin', 'HR Admin', 'HR Manager', 'HR Employee', 'Recruiter']}
+      requiredFeatures={['manageRecruitment', 'viewCandidates', 'assistRecruitment']}
+    >
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -1188,7 +1198,13 @@ export default function Recruitment() {
         
         {/* Main View Tabs */}
         <div className="flex gap-2">
-          {['pipeline', 'onboarding', 'offboarding'].map((view) => (
+          {['pipeline', 'onboarding', 'offboarding'].map((view) => {
+            // Hide onboarding tab if user doesn't have access
+            if (view === 'onboarding' && !canViewOnboarding) return null;
+            // Hide offboarding tab if user doesn't have access
+            if (view === 'offboarding' && !canManageOffboarding) return null;
+            
+            return (
             <button
               key={view}
               onClick={() => setCurrentView(view as typeof currentView)}
@@ -1200,7 +1216,8 @@ export default function Recruitment() {
             >
               {view}
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -3800,5 +3817,6 @@ export default function Recruitment() {
         </div>
       </Modal>
     </div>
+    </RouteGuard>
   );
 }

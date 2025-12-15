@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
 import './globals.css'
-import { Sidebar } from '../components/Sidebar'
-import { Topbar } from '../components/Topbar'
 import { AuthProvider } from '../context/AuthContext'
+import { LayoutContent } from '../components/LayoutContent'
 
 export const metadata: Metadata = {
-  title: 'HR System - Milestone 3',
-  description: 'Human Resources Management System',
+  title: 'HR System - Recruitment',
+  description: 'Human Resources Management System - Recruitment, Onboarding & Offboarding',
 }
 
 export default function RootLayout({
@@ -18,15 +17,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased">
         <AuthProvider>
-          <div className="min-h-screen bg-slate-50">
-            <Sidebar />
-            <div className="lg:ml-64">
-              <Topbar />
-              <main className="pt-20 p-6">
-                {children}
-              </main>
-            </div>
-          </div>
+          <LayoutContent>
+            {children}
+          </LayoutContent>
         </AuthProvider>
       </body>
     </html>

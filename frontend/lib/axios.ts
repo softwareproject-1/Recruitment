@@ -40,34 +40,28 @@ axiosInstance.interceptors.response.use(
       // Handle specific error codes
       switch (status) {
         case 401:
-          // Unauthorized - distinguish between no token vs invalid/expired token
+          // Unauthorized - DO NOT auto-redirect, let the component handle it
+          // This prevents redirect loops when API calls fail due to missing backend endpoints
           if (typeof window !== 'undefined') {
             const token = localStorage.getItem('authToken');
-            const currentPath = window.location.pathname;
             const errorMsg = error.response?.data?.message || '';
             const errorMsgLower = typeof errorMsg === 'string' ? errorMsg.toLowerCase() : '';
             
             console.warn('401 Error received:', errorMsg);
             console.warn('Token exists in localStorage:', !!token);
             
-            // Check if it's a token-related error (missing, invalid, expired)
-            const isTokenError = 
-              errorMsgLower.includes('token missing') ||
-              errorMsgLower.includes('authentication token') ||
+            // Only clear token if it's explicitly invalid/expired
+            const isTokenInvalid = 
               errorMsgLower.includes('invalid') || 
               errorMsgLower.includes('expired') || 
-              errorMsgLower.includes('malformed') ||
-              errorMsg === 'Unauthorized';
+              errorMsgLower.includes('malformed');
             
-            // If there's no token at all OR it's a token-related error, redirect to login
-            if ((!token || isTokenError) && currentPath !== '/login') {
-              console.warn('Redirecting to login - token issue detected');
+            if (isTokenInvalid) {
+              console.warn('Token is invalid/expired - clearing');
               localStorage.removeItem('authToken');
-              window.location.href = '/login';
-            } else {
-              // It's a permission/role issue, not an auth issue - don't redirect
-              console.warn('401 response but appears to be permission issue - not redirecting');
+              localStorage.removeItem('user');
             }
+            // Don't auto-redirect - let RouteGuard and AuthContext handle navigation
           }
           break;
         case 403:

@@ -1,8 +1,46 @@
 'use client'
 
-import { Bell, Search, ChevronDown } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Bell, Search, ChevronDown, LogOut } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useRouter } from 'next/navigation';
 
 export function Topbar() {
+  const { user, logout, isAuthenticated } = useAuth();
+  const router = useRouter();
+  const [imageError, setImageError] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  // Reset image error when user changes
+  useEffect(() => {
+    setImageError(false);
+  }, [user?.id, user?.profilePictureUrl]);
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error('Logout failed:', error);
+    }
+  };
+
+  const getUserInitials = () => {
+    if (!user) return 'U';
+    const first = user.firstName?.[0] || '';
+    const last = user.lastName?.[0] || '';
+    return (first + last).toUpperCase() || 'U';
+  };
+
+  const getUserDisplayName = () => {
+    if (!user) return 'Guest';
+    return `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'User';
+  };
+
+  const getUserRole = () => {
+    if (!user || !user.roles || user.roles.length === 0) return 'User';
+    return user.roles[0] || 'User';
+  };
+
   return (
     <header className="h-16 bg-white border-b border-slate-200 fixed top-0 left-64 right-0 z-10 shadow-sm">
       <div className="h-full px-6 flex items-center justify-between">
@@ -23,16 +61,54 @@ export function Topbar() {
             <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
           </button>
           
-          <div className="flex items-center gap-3 pl-4 border-l border-slate-200 cursor-pointer hover:bg-slate-50 rounded-lg px-3 py-2 transition-colors">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold">
-              AU
+          {isAuthenticated && user ? (
+            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+              {user.profilePictureUrl && user.profilePictureUrl.trim() !== '' && !imageError ? (
+                <img
+                  src={user.profilePictureUrl}
+                  alt={getUserDisplayName()}
+                  className="w-10 h-10 rounded-full object-cover border-2 border-slate-200"
+                  onError={() => setImageError(true)}
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold">
+                  {getUserInitials()}
+                </div>
+              )}
+              <div className="text-left">
+                <p className="text-sm font-semibold text-slate-900">{getUserDisplayName()}</p>
+                <p className="text-xs text-slate-500">{getUserRole()}</p>
+              </div>
+              <div className="relative">
+                <button 
+                  onClick={() => setShowDropdown(!showDropdown)}
+                  className="p-1 hover:bg-slate-100 rounded-full transition-colors"
+                >
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                </button>
+                {showDropdown && (
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-200 z-50">
+                    <div className="py-1">
+                      <button
+                        onClick={handleLogout}
+                        className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 transition-colors flex items-center gap-2"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Logout
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="text-left">
-              <p className="text-sm font-semibold text-slate-900">Admin User</p>
-              <p className="text-xs text-slate-500">HR Manager</p>
-            </div>
-            <ChevronDown className="w-4 h-4 text-slate-400" />
-          </div>
+          ) : (
+            <button
+              onClick={() => router.push('/auth/login')}
+              className="px-4 py-2 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+            >
+              Login
+            </button>
+          )}
         </div>
       </div>
     </header>
