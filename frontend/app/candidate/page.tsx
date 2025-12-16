@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import RouteGuard from '../../components/RouteGuard';
-import { Briefcase, User, FileText, Clock, Search, Shield } from 'lucide-react';
+import { Briefcase, User, FileText, Clock, Search, Shield, ClipboardCheck } from 'lucide-react';
 import Link from 'next/link';
 
 export default function CandidateDashboard() {
@@ -44,7 +44,7 @@ export default function CandidateDashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {/* Browse Jobs Card (REC-007) */}
           <Link
             href="/candidate/jobs"
@@ -92,6 +92,22 @@ export default function CandidateDashboard() {
               </div>
             </div>
           </Link>
+
+          {/* My Onboarding Card (ONB-004, ONB-005, ONB-007) */}
+          <Link
+            href="/candidate/onboarding"
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-shadow"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-lg bg-orange-100 flex items-center justify-center">
+                <ClipboardCheck className="w-6 h-6 text-orange-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">My Onboarding</h3>
+                <p className="text-sm text-slate-500">View and complete onboarding tasks</p>
+              </div>
+            </div>
+          </Link>
         </div>
 
         {/* Quick Tips */}
@@ -132,6 +148,15 @@ export default function CandidateDashboard() {
               <div>
                 <p className="font-medium text-slate-900">Your data is protected</p>
                 <p className="text-sm text-slate-500">We require consent before processing your personal data (REC-028, GDPR compliant)</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-orange-50 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <ClipboardCheck className="w-4 h-4 text-orange-600" />
+              </div>
+              <div>
+                <p className="font-medium text-slate-900">Complete onboarding tasks</p>
+                <p className="text-sm text-slate-500">View your onboarding tracker, upload documents, and receive task reminders (ONB-004, ONB-005, ONB-007)</p>
               </div>
             </div>
           </div>

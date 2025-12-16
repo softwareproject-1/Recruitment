@@ -11,10 +11,10 @@ export function LayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const { user, isLoading, logout, isAuthenticated } = useAuth()
-  
+
   // Hide sidebar/topbar on auth pages
   const isAuthPage = pathname?.startsWith('/auth/')
-  
+
   // Check if user is a candidate
   const isCandidate = user?.roles?.some(r => r.toLowerCase() === 'job candidate')
   const isCandidatePage = pathname?.startsWith('/candidate')
