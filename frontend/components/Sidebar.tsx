@@ -15,6 +15,7 @@ import {
   DollarSign,
   Home,
   Briefcase,
+  ClipboardList,
 } from 'lucide-react';
 
 interface NavItem {
@@ -38,6 +39,7 @@ const navItems: NavItem[] = [
 const candidateNavItems: NavItem[] = [
   { name: 'My Profile', href: '/candidate/profile', icon: <Users className="w-5 h-5" /> },
   { name: 'My Applications', href: '/candidate/applications', icon: <Briefcase className="w-5 h-5" /> },
+  { name: 'My Onboarding', href: '/candidate/onboarding', icon: <ClipboardList className="w-5 h-5" /> },
 ];
 
 export function Sidebar() {

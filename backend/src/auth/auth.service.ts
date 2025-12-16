@@ -488,9 +488,13 @@ export class AuthService {
   }
 
   async getUserRoles(userId: string) {
+    // Try with both ObjectId and string to handle any format
     const systemRole = await this.employeeSystemRoleModel
       .findOne({
-        employeeProfileId: userId,
+        $or: [
+          { employeeProfileId: userId },
+          { employeeProfileId: new Types.ObjectId(userId) }
+        ],
         isActive: true,
       })
       .exec();

@@ -2267,7 +2267,7 @@ export default function Recruitment() {
                             {allReservations.equipment.map((item: any, idx: number) => (
                               <div key={idx} className="text-sm p-2 bg-blue-50 rounded">
                                 <p className="font-medium">{item.itemName}</p>
-                                <StatusBadge status={item.status || 'Reserved'} />
+                                <StatusBadge status={item.status === 'pending' ? 'Reserved' : (item.status || 'Reserved')} />
                               </div>
                             ))}
                           </div>
@@ -2285,7 +2285,7 @@ export default function Recruitment() {
                           <div className="text-sm p-2 bg-green-50 rounded">
                             <p className="font-medium">{allReservations.desk.building || 'Main Building'}</p>
                             <p className="text-slate-500">Floor: {allReservations.desk.floor || 'TBD'}</p>
-                            <StatusBadge status={allReservations.desk.status || 'pending'} />
+                            <StatusBadge status={allReservations.desk.status === 'pending' ? 'Reserved' : (allReservations.desk.status || 'Reserved')} />
                           </div>
                         ) : (
                           <p className="text-sm text-slate-400">No desk assigned</p>
@@ -2300,7 +2300,7 @@ export default function Recruitment() {
                         {allReservations?.accessCard ? (
                           <div className="text-sm p-2 bg-purple-50 rounded">
                             <p className="font-medium">Level: {allReservations.accessCard.accessLevel || 'standard'}</p>
-                            <StatusBadge status={allReservations.accessCard.status || 'pending'} />
+                            <StatusBadge status={allReservations.accessCard.status === 'pending' ? 'Reserved' : (allReservations.accessCard.status || 'Reserved')} />
                           </div>
                         ) : (
                           <p className="text-sm text-slate-400">No access card assigned</p>

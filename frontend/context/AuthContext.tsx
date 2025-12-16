@@ -186,6 +186,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Set user data from response
       if (response.data && response.data.user) {
         const userData = response.data.user;
+        console.log('=== LOGIN RESPONSE DEBUG ===');
+        console.log('Full response.data:', response.data);
+        console.log('userData:', userData);
+        console.log('userData.roles:', userData.roles);
+        console.log('Is roles array?', Array.isArray(userData.roles));
+        
         const normalizedUser: User = {
           id: userData.id || userData._id,
           _id: userData._id || userData.id,
@@ -200,6 +206,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           permissions: userData.permissions || [],
           status: userData.status,
         };
+        
+        console.log('Normalized user roles:', normalizedUser.roles);
+        console.log('=== END LOGIN RESPONSE DEBUG ===');
+        
         setUser(normalizedUser);
         localStorage.setItem('user', JSON.stringify(normalizedUser));
         console.log('User logged in:', normalizedUser.firstName, normalizedUser.lastName);

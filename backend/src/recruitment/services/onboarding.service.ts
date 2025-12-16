@@ -683,6 +683,13 @@ export class OnboardingService {
     };
   }
 
+  /**
+   * Get all notifications for a specific recipient
+   */
+  async getNotificationsForRecipient(recipientId: string): Promise<any[]> {
+    return this.notificationService.getNotificationsForRecipient(recipientId);
+  }
+
   // ============================================================================
   // ONB-007: COMPLIANCE DOCUMENTS
   // As a New Hire, I want to upload compliance documents.
