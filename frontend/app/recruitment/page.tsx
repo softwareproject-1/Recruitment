@@ -110,8 +110,9 @@ export default function Recruitment() {
   
   // Check if user has recruitment access
   const canManageRecruitment = hasPermission('manageRecruitment') || isHRManager() || isSystemAdmin() || isRecruiter();
-  const canViewOnboarding = hasPermission('manageOnboarding') || hasPermission('viewOnboarding') || isHRManager() || isSystemAdmin();
+  const canViewOnboarding = hasPermission('manageOnboarding') || hasPermission('viewOnboarding') || isHRManager() || isSystemAdmin() || isHREmployee();
   const canManageOffboarding = hasPermission('manageOffboarding') || isHRManager() || isSystemAdmin();
+  const canViewOffboarding = hasPermission('viewOffboarding') || canManageOffboarding || isHREmployee();
   
   // Main view tabs
   const [currentView, setCurrentView] = useState<'pipeline' | 'onboarding' | 'offboarding'>('pipeline');
@@ -546,7 +547,7 @@ export default function Recruitment() {
       await fetchOffboardingCases();
       
       // Refresh the specific checklist
-      await fetchOffboardingChecklistForCase(terminationId);
+      await fetchOffboardingChecklist(terminationId);
       
       // Close expanded view to reset UI
       setExpandedOffboardingCase(null);
@@ -1486,8 +1487,8 @@ export default function Recruitment() {
 
   return (
     <RouteGuard 
-      requiredRoles={['System Admin', 'HR Admin', 'HR Manager', 'HR Employee', 'Recruiter']}
-      requiredFeatures={['manageRecruitment', 'viewCandidates', 'assistRecruitment']}
+      requiredRoles={['System Admin', 'HR Admin', 'HR Manager', 'HR Employee', 'Recruiter', 'Dept. Employee']}
+      requiredFeatures={['manageRecruitment', 'viewCandidates', 'assistRecruitment', 'viewRecruitment']}
     >
     <div className="space-y-6">
       {/* Header */}
@@ -1503,7 +1504,7 @@ export default function Recruitment() {
             // Hide onboarding tab if user doesn't have access
             if (view === 'onboarding' && !canViewOnboarding) return null;
             // Hide offboarding tab if user doesn't have access
-            if (view === 'offboarding' && !canManageOffboarding) return null;
+            if (view === 'offboarding' && !canViewOffboarding) return null;
             
             return (
             <button
@@ -2657,6 +2658,20 @@ export default function Recruitment() {
 
       {currentView === 'offboarding' && (
         <div className="space-y-6">
+          {/* Link to full offboarding page with all features */}
+          <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between">
+            <div>
+              <p className="text-blue-800 font-medium">Full Offboarding Management</p>
+              <p className="text-blue-600 text-sm">Access Exit Interviews, Clearance Tracking, and Settlement Management</p>
+            </div>
+            <a 
+              href="/offboarding"
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Open Full Offboarding →
+            </a>
+          </div>
+
           {offboardingSuccess && (
             <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-green-800">
               {offboardingSuccess}

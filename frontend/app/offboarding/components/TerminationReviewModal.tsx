@@ -143,7 +143,7 @@ export function TerminationReviewModal({
             className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
           >
             <option value="">Choose an employee...</option>
-            {employees.map((emp) => (
+            {Array.isArray(employees) && employees.map((emp) => (
               <option key={emp._id} value={emp._id}>
                 {emp.firstName} {emp.lastName} - {emp.employeeNumber || emp._id.slice(-6).toUpperCase()}
               </option>
