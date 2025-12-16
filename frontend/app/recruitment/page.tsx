@@ -546,7 +546,7 @@ export default function Recruitment() {
       await fetchOffboardingCases();
       
       // Refresh the specific checklist
-      await fetchOffboardingChecklistForCase(terminationId);
+      await fetchOffboardingChecklist(terminationId);
       
       // Close expanded view to reset UI
       setExpandedOffboardingCase(null);

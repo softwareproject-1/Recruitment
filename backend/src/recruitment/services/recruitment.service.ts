@@ -12,6 +12,7 @@ import { AssessmentResult, AssessmentResultDocument } from '../models/assessment
 import { Referral, ReferralDocument } from '../models/referral.schema';
 import { Offer, OfferDocument } from '../models/offer.schema';
 import { Contract, ContractDocument } from '../models/contract.schema';
+import { Document, DocumentDocument } from '../models/document.schema';
 import { EmployeeProfile } from '../../employee-profile/models/employee-profile.schema';
 import { ShiftAssignment } from '../../time-management/models/shift-assignment.schema';
 import { Shift } from '../../time-management/models/shift.schema';
@@ -21,6 +22,7 @@ import { NotificationLog, NotificationLogDocument } from '../../time-management/
 import { ApplicationStage } from '../enums/application-stage.enum';
 import { ApplicationStatus } from '../enums/application-status.enum';
 import { InterviewStatus } from '../enums/interview-status.enum';
+import { DocumentType } from '../enums/document-type.enum';
 import { ApprovalStatus } from '../enums/approval-status.enum';
 import { OfferFinalStatus } from '../enums/offer-final-status.enum';
 import { OfferResponseStatus } from '../enums/offer-response-status.enum';
@@ -82,6 +84,7 @@ export class RecruitmentService {
     @InjectModel(Referral.name) private referralModel: Model<ReferralDocument>,
     @InjectModel(Offer.name) private offerModel: Model<OfferDocument>,
     @InjectModel(Contract.name) private contractModel: Model<ContractDocument>,
+    @InjectModel(Document.name) private documentModel: Model<DocumentDocument>,
     @InjectModel(NotificationLog.name) private notificationLogModel: Model<NotificationLogDocument>,
     private readonly organizationStructureService: OrganizationStructureService,
     private readonly onboardingService: OnboardingService,
@@ -1360,6 +1363,32 @@ export class RecruitmentService {
   async getDepartmentForClearance(departmentName: string): Promise<any | null> {
     const result = await this.validateDepartment(departmentName);
     return result.department;
+  }
+
+  // ==================== Document Upload (REC-007) ====================
+
+  /**
+   * Upload a CV document for a candidate
+   * Returns the document record with filePath that can be used as resumeUrl
+   */
+  async uploadCVDocument(candidateId: string, filePath: string): Promise<DocumentDocument> {
+    const document = new this.documentModel({
+      ownerId: new Types.ObjectId(candidateId),
+      type: DocumentType.CV,
+      filePath: filePath,
+      uploadedAt: new Date(),
+    });
+
+    return document.save();
+  }
+
+  /**
+   * Get all documents for a candidate
+   */
+  async getCandidateDocuments(candidateId: string): Promise<DocumentDocument[]> {
+    return this.documentModel
+      .find({ ownerId: new Types.ObjectId(candidateId) })
+      .exec();
   }
 }
 

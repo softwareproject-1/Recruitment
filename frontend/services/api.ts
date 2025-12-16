@@ -117,6 +117,23 @@ export const recruitmentApi = {
   },
 
   // ----- REC-007: Applications -----
+  // ----- Document Upload (REC-007) -----
+  documents: {
+    uploadCV: (candidateId: string, file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('candidateId', candidateId);
+      return axios.post('/recruitment/documents/upload', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+    },
+    
+    getCandidateDocuments: (candidateId: string) =>
+      axios.get(`/recruitment/documents/candidate/${candidateId}`),
+  },
+
   applications: {
     create: (data: { candidateId: string; requisitionId: string; assignedHr?: string; resumeUrl?: string }) =>
       axios.post<Application>('/recruitment/applications', data),

@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import RouteGuard from '../../components/RouteGuard';
-import { Briefcase, User, FileText, Clock } from 'lucide-react';
+import { Briefcase, User, FileText, Clock, Search, Shield } from 'lucide-react';
 import Link from 'next/link';
 
 export default function CandidateDashboard() {
@@ -44,8 +44,24 @@ export default function CandidateDashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* My Applications Card */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Browse Jobs Card (REC-007) */}
+          <Link
+            href="/candidate/jobs"
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-shadow"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center">
+                <Search className="w-6 h-6 text-purple-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">Browse Jobs</h3>
+                <p className="text-sm text-slate-500">Find and apply for positions</p>
+              </div>
+            </div>
+          </Link>
+
+          {/* My Applications Card (REC-017) */}
           <Link
             href="/candidate/applications"
             className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-shadow"
@@ -56,7 +72,7 @@ export default function CandidateDashboard() {
               </div>
               <div>
                 <h3 className="font-semibold text-slate-900">My Applications</h3>
-                <p className="text-sm text-slate-500">View and track your job applications</p>
+                <p className="text-sm text-slate-500">Track your application status</p>
               </div>
             </div>
           </Link>
@@ -78,10 +94,19 @@ export default function CandidateDashboard() {
           </Link>
         </div>
 
-        {/* Application Status Overview */}
+        {/* Quick Tips */}
         <div className="mt-8 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
           <h2 className="font-semibold text-slate-900 mb-4">Quick Tips</h2>
           <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-purple-50 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Search className="w-4 h-4 text-purple-600" />
+              </div>
+              <div>
+                <p className="font-medium text-slate-900">Browse open positions</p>
+                <p className="text-sm text-slate-500">Check out available job openings and apply with your resume (REC-007)</p>
+              </div>
+            </div>
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0 mt-0.5">
                 <FileText className="w-4 h-4 text-blue-600" />
@@ -96,8 +121,17 @@ export default function CandidateDashboard() {
                 <Clock className="w-4 h-4 text-amber-600" />
               </div>
               <div>
-                <p className="font-medium text-slate-900">Check regularly for updates</p>
-                <p className="text-sm text-slate-500">Applications are reviewed by our HR team and you'll be notified of any changes</p>
+                <p className="font-medium text-slate-900">Track your application status</p>
+                <p className="text-sm text-slate-500">View real-time updates and history of your applications (REC-017)</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-green-50 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Shield className="w-4 h-4 text-green-600" />
+              </div>
+              <div>
+                <p className="font-medium text-slate-900">Your data is protected</p>
+                <p className="text-sm text-slate-500">We require consent before processing your personal data (REC-028, GDPR compliant)</p>
               </div>
             </div>
           </div>

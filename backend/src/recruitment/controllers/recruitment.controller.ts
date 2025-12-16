@@ -9,7 +9,14 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+import type { Request } from 'express';
 import { RecruitmentService, InterviewStatusService } from '../services/recruitment.service';
 
 // DTOs
@@ -418,6 +425,73 @@ export class RecruitmentController {
       return { message: 'No contract found for this offer', contract: null };
     }
     return contract;
+  }
+
+  // ==================== Document Upload (REC-007) ====================
+
+  @Post('documents/upload')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: './uploads/resumes',
+        filename: (req, file, cb) => {
+          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+          const ext = extname(file.originalname);
+          cb(null, `cv-${uniqueSuffix}${ext}`);
+        },
+      }),
+      fileFilter: (req, file, cb) => {
+        // Allow only PDF, DOC, DOCX files
+        const allowedMimes = [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ];
+        if (allowedMimes.includes(file.mimetype)) {
+          cb(null, true);
+        } else {
+          cb(new BadRequestException('Only PDF, DOC, and DOCX files are allowed'), false);
+        }
+      },
+      limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB limit
+      },
+    }),
+  )
+  async uploadCV(
+    @UploadedFile() file: any,
+    @Body('candidateId') candidateId: string,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    if (!candidateId) {
+      throw new BadRequestException('candidateId is required');
+    }
+
+    // Save document record to database
+    const document = await this.recruitmentService.uploadCVDocument(
+      candidateId,
+      file.path,
+    );
+
+    return {
+      message: 'CV uploaded successfully',
+      document: {
+        _id: document._id,
+        filePath: document.filePath,
+        uploadedAt: document.uploadedAt,
+        type: document.type,
+      },
+      // Return the URL that can be used as resumeUrl in application
+      resumeUrl: document.filePath,
+    };
+  }
+
+  @Get('documents/candidate/:candidateId')
+  async getCandidateDocuments(@Param('candidateId') candidateId: string) {
+    return this.recruitmentService.getCandidateDocuments(candidateId);
   }
 
   // ==================== REC-009: Analytics ====================
