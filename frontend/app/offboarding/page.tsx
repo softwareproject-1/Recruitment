@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
+import RouteGuard from '../../components/RouteGuard';
 import { 
   UserMinus, 
   FileText, 
@@ -24,6 +25,7 @@ import {
   Trash2,
   Shield,
   Wallet,
+  MessageSquare,
 } from 'lucide-react';
 import { offboardingApi, employeeProfileApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -45,6 +47,7 @@ import { ResignationTracker } from './components/ResignationTracker';
 import { ClearanceChecklistView } from './components/ClearanceChecklistView';
 import { AccessRevocationPanel } from './components/AccessRevocationPanel';
 import { SettlementSummary } from './components/SettlementSummary';
+import { ExitInterviewScheduler } from './components/ExitInterviewScheduler';
 
 // Helper function to get status color
 function getStatusColor(status: TerminationStatus): string {
@@ -81,7 +84,7 @@ export default function Offboarding() {
   const isHR = isHRManager() || isHREmployee();
   
   // Tab state
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'terminations' | 'resignations' | 'approvals' | 'clearance' | 'settlement'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'terminations' | 'resignations' | 'approvals' | 'clearance' | 'exit-interview' | 'settlement'>('dashboard');
   
   // Data states
   const [pendingTerminations, setPendingTerminations] = useState<TerminationRequest[]>([]);
@@ -210,6 +213,7 @@ export default function Offboarding() {
     { id: 'resignations', label: 'My Resignations', icon: <FileText className="w-4 h-4" /> },
     ...(isHR ? [{ id: 'approvals', label: 'Pending Approvals', icon: <Clock className="w-4 h-4" /> }] : []),
     ...(isHR ? [{ id: 'clearance', label: 'Clearance', icon: <CheckCircle2 className="w-4 h-4" /> }] : []),
+    ...(isHR ? [{ id: 'exit-interview', label: 'Exit Interview', icon: <MessageSquare className="w-4 h-4" /> }] : []),
     ...(isHR ? [{ id: 'settlement', label: 'Settlement', icon: <DollarSign className="w-4 h-4" /> }] : []),
   ];
 
@@ -222,7 +226,11 @@ export default function Offboarding() {
   };
 
   return (
-    <div className="space-y-6">
+    <RouteGuard 
+      requiredRoles={['System Admin', 'HR Admin', 'HR Manager', 'HR Employee', 'Dept. Employee']}
+      requiredFeatures={['manageOffboarding', 'viewOffboarding']}
+    >
+      <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -344,6 +352,13 @@ export default function Offboarding() {
                   >
                     <FileText className="w-5 h-5" />
                     <span>Review Pending Approvals ({stats.pendingTerminations + stats.underReview})</span>
+                  </button>
+                  <button
+                    onClick={() => setCurrentTab('exit-interview')}
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-teal-50 text-teal-700 rounded-lg hover:bg-teal-100 transition-colors"
+                  >
+                    <MessageSquare className="w-5 h-5" />
+                    <span>Schedule Exit Interviews ({stats.approved})</span>
                   </button>
                   <button
                     onClick={() => setCurrentTab('settlement')}
@@ -688,6 +703,64 @@ export default function Offboarding() {
         </div>
       )}
 
+      {/* Exit Interview Tab (HR Only) - Missing requirement implementation */}
+      {currentTab === 'exit-interview' && isHR && (
+        <div className="space-y-6">
+          <Card title="Exit Interviews">
+            <div className="mb-6">
+              <p className="text-slate-600 mb-4">
+                Schedule and conduct exit interviews for approved offboarding cases. 
+                Exit interviews help gather valuable feedback and improve employee retention.
+              </p>
+            </div>
+            
+            {pendingTerminations.filter(t => t.status === TerminationStatus.APPROVED).length === 0 ? (
+              <div className="text-center py-8">
+                <MessageSquare className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+                <p className="text-slate-500">No approved cases requiring exit interviews</p>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {pendingTerminations
+                  .filter(t => t.status === TerminationStatus.APPROVED)
+                  .map((termination) => (
+                    <div
+                      key={termination._id}
+                      className="border border-slate-200 rounded-lg p-4"
+                    >
+                      <div className="flex items-center justify-between mb-4">
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            Employee: {termination.employeeId.slice(-6).toUpperCase()}
+                          </p>
+                          <p className="text-sm text-slate-600">
+                            {getInitiatorDisplay(termination.initiator)} • {' '}
+                            Termination Date: {termination.terminationDate 
+                              ? new Date(termination.terminationDate).toLocaleDateString() 
+                              : 'Pending'}
+                          </p>
+                        </div>
+                        <StatusBadge status={termination.status} />
+                      </div>
+                      
+                      <ExitInterviewScheduler
+                        terminationId={termination._id}
+                        employeeId={termination.employeeId}
+                        isHR={isHR}
+                        onSuccess={(msg) => {
+                          setSuccessMessage(msg);
+                          setTimeout(() => setSuccessMessage(null), 3000);
+                        }}
+                        onError={(msg) => setError(msg)}
+                      />
+                    </div>
+                  ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
       {/* Termination Review Modal - OFF-001 */}
       <TerminationReviewModal
         isOpen={isTerminationModalOpen}
@@ -955,6 +1028,7 @@ export default function Offboarding() {
           />
         )}
       </Modal>
-    </div>
+      </div>
+    </RouteGuard>
   );
 }

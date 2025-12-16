@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Modal } from '../../../components/Modal';
 import { offboardingApi } from '../../../services/api';
-import { FileText, Calendar, MessageSquare } from 'lucide-react';
+import { FileText, Calendar, MessageSquare, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface ResignationFormProps {
   isOpen: boolean;
@@ -29,6 +29,8 @@ export function ResignationForm({
   });
   
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   // Update employeeId when userId changes (e.g., after auth loads)
   useEffect(() => {
@@ -41,21 +43,59 @@ export function ResignationForm({
   useEffect(() => {
     if (isOpen && userId) {
       setFormData(prev => ({ ...prev, employeeId: userId }));
+      setValidationErrors({});
+      setTouched({});
     }
   }, [isOpen, userId]);
 
+  // Validate form
+  const validateForm = (): boolean => {
+    const errors: Record<string, string> = {};
+    
+    const employeeId = formData.employeeId || userId;
+    if (!employeeId) {
+      errors.employeeId = 'Employee ID is required. Please ensure you are logged in.';
+    }
+    
+    if (!formData.reason.trim()) {
+      errors.reason = 'Please provide a reason for your resignation';
+    } else if (formData.reason.trim().length < 10) {
+      errors.reason = 'Please provide a more detailed reason (at least 10 characters)';
+    }
+    
+    if (formData.requestedLastDay) {
+      const selectedDate = new Date(formData.requestedLastDay);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (selectedDate < today) {
+        errors.requestedLastDay = 'Last working day cannot be in the past';
+      }
+    }
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  // Handle field blur (mark as touched)
+  const handleBlur = (field: string) => {
+    setTouched(prev => ({ ...prev, [field]: true }));
+    validateForm();
+  };
+
   const handleSubmit = async () => {
-    if (!formData.reason) {
-      onError('Please provide a reason for your resignation');
+    // Mark all fields as touched
+    setTouched({
+      employeeId: true,
+      reason: true,
+      requestedLastDay: true,
+    });
+
+    if (!validateForm()) {
       return;
     }
 
     // Use userId if employeeId is empty
     const employeeId = formData.employeeId || userId;
-    if (!employeeId) {
-      onError('Employee ID is required. Please ensure you are logged in.');
-      return;
-    }
 
     console.log('Submitting resignation with employeeId:', employeeId);
 
@@ -79,6 +119,8 @@ export function ResignationForm({
         requestedLastDay: '',
         comments: '',
       });
+      setValidationErrors({});
+      setTouched({});
     } catch (err: any) {
       console.error('Resignation creation failed:', err.response?.data || err.message);
       onError(err.response?.data?.message || 'Failed to submit resignation request');
@@ -126,12 +168,24 @@ export function ResignationForm({
             type="text"
             value={formData.employeeId}
             onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-            className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 font-mono text-sm"
+            onBlur={() => handleBlur('employeeId')}
+            className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-amber-500 font-mono text-sm ${
+              touched.employeeId && validationErrors.employeeId 
+                ? 'border-red-500 bg-red-50' 
+                : 'border-slate-300'
+            }`}
             placeholder="Your Employee ID (MongoDB ObjectId)"
           />
-          <p className="text-xs text-slate-500 mt-1">
-            Pre-filled with your user ID. Update if needed.
-          </p>
+          {touched.employeeId && validationErrors.employeeId ? (
+            <p className="text-red-500 text-sm mt-1 flex items-center gap-1">
+              <AlertCircle className="w-4 h-4" />
+              {validationErrors.employeeId}
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500 mt-1">
+              Pre-filled with your user ID. Update if needed.
+            </p>
+          )}
         </div>
 
         {/* Contract ID (Optional) */}
@@ -151,18 +205,35 @@ export function ResignationForm({
         {/* Reason */}
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">
-            Reason for Resignation *
+            Reason for Resignation <span className="text-red-500">*</span>
           </label>
           <textarea
             value={formData.reason}
             onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+            onBlur={() => handleBlur('reason')}
             rows={4}
-            className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+            className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-amber-500 ${
+              touched.reason && validationErrors.reason 
+                ? 'border-red-500 bg-red-50' 
+                : 'border-slate-300'
+            }`}
             placeholder="Please explain your reason for resigning..."
           />
-          <p className="text-xs text-slate-500 mt-1">
-            Common reasons: Career change, relocation, personal reasons, new opportunity, etc.
-          </p>
+          {touched.reason && validationErrors.reason ? (
+            <p className="text-red-500 text-sm mt-1 flex items-center gap-1">
+              <AlertCircle className="w-4 h-4" />
+              {validationErrors.reason}
+            </p>
+          ) : (
+            <div className="flex items-center justify-between mt-1">
+              <p className="text-xs text-slate-500">
+                Common reasons: Career change, relocation, personal reasons, new opportunity, etc.
+              </p>
+              <p className={`text-xs ${formData.reason.length >= 10 ? 'text-green-600' : 'text-slate-400'}`}>
+                {formData.reason.length}/10 min
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Requested Last Working Day */}
@@ -175,12 +246,24 @@ export function ResignationForm({
             type="date"
             value={formData.requestedLastDay}
             onChange={(e) => setFormData({ ...formData, requestedLastDay: e.target.value })}
+            onBlur={() => handleBlur('requestedLastDay')}
             min={today}
-            className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+            className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-amber-500 ${
+              touched.requestedLastDay && validationErrors.requestedLastDay 
+                ? 'border-red-500 bg-red-50' 
+                : 'border-slate-300'
+            }`}
           />
-          <p className="text-xs text-slate-500 mt-1">
-            Suggested: {suggestedDate} (2 weeks notice). HR may adjust this based on company policy.
-          </p>
+          {touched.requestedLastDay && validationErrors.requestedLastDay ? (
+            <p className="text-red-500 text-sm mt-1 flex items-center gap-1">
+              <AlertCircle className="w-4 h-4" />
+              {validationErrors.requestedLastDay}
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500 mt-1">
+              Suggested: {suggestedDate} (2 weeks notice). HR may adjust this based on company policy.
+            </p>
+          )}
         </div>
 
         {/* Additional Comments */}
@@ -198,6 +281,14 @@ export function ResignationForm({
           />
         </div>
 
+        {/* Form Completion Indicator */}
+        {formData.reason.length >= 10 && (
+          <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg">
+            <CheckCircle2 className="w-5 h-5 text-green-600" />
+            <p className="text-sm text-green-700">Form is ready to submit</p>
+          </div>
+        )}
+
         {/* Actions */}
         <div className="flex justify-end gap-3 pt-4 border-t">
           <button
@@ -208,7 +299,7 @@ export function ResignationForm({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={isSubmitting || !formData.reason}
+            disabled={isSubmitting || !formData.reason.trim()}
             className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSubmitting ? 'Submitting...' : 'Submit Resignation'}
