@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import RouteGuard from '../../components/RouteGuard';
-import { Briefcase, User, FileText, Clock } from 'lucide-react';
+import { Briefcase, User, FileText, Clock, ClipboardCheck } from 'lucide-react';
 import Link from 'next/link';
 
 export default function CandidateDashboard() {
@@ -44,7 +44,7 @@ export default function CandidateDashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* My Applications Card */}
           <Link
             href="/candidate/applications"
@@ -73,6 +73,22 @@ export default function CandidateDashboard() {
               <div>
                 <h3 className="font-semibold text-slate-900">My Profile</h3>
                 <p className="text-sm text-slate-500">Update your profile and resume</p>
+              </div>
+            </div>
+          </Link>
+
+          {/* My Onboarding Card */}
+          <Link
+            href="/candidate/onboarding"
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-shadow"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center">
+                <ClipboardCheck className="w-6 h-6 text-purple-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">My Onboarding</h3>
+                <p className="text-sm text-slate-500">View and complete onboarding tasks</p>
               </div>
             </div>
           </Link>

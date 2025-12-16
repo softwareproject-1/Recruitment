@@ -15,14 +15,14 @@ import { Public } from './decorators/public.decorator';
 export class AuthController {
   constructor(
     private authService: AuthService,
-  ) {}
+  ) { }
 
   @Public()
   @Post('login')
   async signIn(@Body() signInDto: LoginDto, @Res({ passthrough: true }) res) {
     try {
       const identifier = signInDto.workEmail || signInDto.personalEmail || signInDto.nationalId;
-      
+
       if (!identifier) {
         throw new HttpException(
           {
@@ -56,7 +56,7 @@ export class AuthController {
         name: error?.name,
         code: error?.code,
       });
-      
+
       if (error instanceof HttpException) {
         throw error;
       }
@@ -153,12 +153,12 @@ export class AuthController {
 
   private getConflictField(message: string): string | null {
     if (!message) return null;
-    
+
     if (message.includes('National ID')) return 'nationalId';
     if (message.includes('Employee number')) return 'employeeNumber';
     if (message.includes('Work email')) return 'workEmail';
     if (message.includes('email')) return 'workEmail';
-    
+
     return null;
   }
 
@@ -168,7 +168,7 @@ export class AuthController {
     try {
       const userId = req.user.sub;
       const employeeProfile = await this.authService.findById(userId);
-      
+
       if (!employeeProfile) {
         throw new HttpException(
           {
@@ -181,11 +181,23 @@ export class AuthController {
 
       // Fetch fresh roles from database instead of using JWT token roles
       const freshRoles = await this.authService.getUserRoles(userId);
-      
+
       console.log('GET /auth/me - User ID:', userId);
       console.log('GET /auth/me - JWT roles:', req.user.roles);
       console.log('GET /auth/me - Fresh roles from DB:', freshRoles.roles);
       console.log('GET /auth/me - Fresh permissions from DB:', freshRoles.permissions);
+
+      // Use JWT roles as fallback if database lookup returns empty
+      // This ensures the user's roles are always available even if DB query fails
+      const roles = freshRoles.roles && freshRoles.roles.length > 0
+        ? freshRoles.roles
+        : (req.user.roles || []);
+
+      const permissions = freshRoles.permissions && freshRoles.permissions.length > 0
+        ? freshRoles.permissions
+        : (req.user.permissions || []);
+
+      console.log('GET /auth/me - Final roles being returned:', roles);
 
       return {
         id: employeeProfile._id,
@@ -198,8 +210,8 @@ export class AuthController {
         workEmail: employeeProfile.workEmail,
         mobilePhone: employeeProfile.mobilePhone,
         profilePictureUrl: employeeProfile.profilePictureUrl,
-        roles: freshRoles.roles || [],
-        permissions: freshRoles.permissions || [],
+        roles: roles,
+        permissions: permissions,
         status: employeeProfile.status,
       };
     } catch (error) {
