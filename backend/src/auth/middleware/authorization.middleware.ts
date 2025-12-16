@@ -7,7 +7,7 @@ export const isUserAuthorized = (roles: string[]) => {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    const userRoles = req['user'].roles || [];
+    const userRoles = (req['user'] as any).roles || [];
     
     const hasRequiredRole = roles.some(role => userRoles.includes(role));
     

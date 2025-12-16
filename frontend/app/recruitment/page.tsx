@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
+import RouteGuard from '../../components/RouteGuard';
 import { 
   UserPlus, 
   CheckCircle2, 
@@ -28,6 +29,13 @@ import {
   Bell,
   CreditCard,
   Shield,
+  Star,
+  PenLine,
+  Award,
+  UserX,
+  Plus,
+  Edit,
+  Settings,
 } from 'lucide-react';
 import { recruitmentApi, onboardingApi, offboardingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -53,6 +61,8 @@ import {
   TerminationInitiation,
   Reservation,
   SystemProvisioning,
+  HiringStage,
+  Referral,
 } from '../../lib/types';
 
 // Map backend stage/status to UI column
@@ -96,13 +106,18 @@ function getIdString(id: string | any): string {
 }
 
 export default function Recruitment() {
-  const { user, isHRManager, isHREmployee } = useAuth();
+  const { user, isHRManager, isHREmployee, isRecruiter, isSystemAdmin, hasPermission } = useAuth();
+  
+  // Check if user has recruitment access
+  const canManageRecruitment = hasPermission('manageRecruitment') || isHRManager() || isSystemAdmin() || isRecruiter();
+  const canViewOnboarding = hasPermission('manageOnboarding') || hasPermission('viewOnboarding') || isHRManager() || isSystemAdmin();
+  const canManageOffboarding = hasPermission('manageOffboarding') || isHRManager() || isSystemAdmin();
   
   // Main view tabs
   const [currentView, setCurrentView] = useState<'pipeline' | 'onboarding' | 'offboarding'>('pipeline');
   
-  // Pipeline sub-tabs
-  const [pipelineTab, setPipelineTab] = useState<'candidates' | 'jobs' | 'interviews' | 'offers' | 'analytics'>('candidates');
+  // Pipeline sub-tabs - added 'stages' and 'referrals' for REC-004 and REC-030
+  const [pipelineTab, setPipelineTab] = useState<'candidates' | 'jobs' | 'interviews' | 'offers' | 'stages' | 'referrals' | 'analytics'>('candidates');
   
   // Data states
   const [applications, setApplications] = useState<Application[]>([]);
@@ -110,6 +125,8 @@ export default function Recruitment() {
   const [jobs, setJobs] = useState<JobRequisition[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [hiringStages, setHiringStages] = useState<HiringStage[]>([]);
+  const [referrals, setReferrals] = useState<Referral[]>([]);
   
   // Offboarding data states
   const [offboardingCases, setOffboardingCases] = useState<TerminationRequest[]>([]);
@@ -193,6 +210,33 @@ export default function Recruitment() {
     signingBonus: 0,
     benefits: '',
     offerExpiry: '',
+  });
+
+  // REC-018: Offer Sign/Respond Modal
+  const [isOfferActionsModalOpen, setIsOfferActionsModalOpen] = useState(false);
+  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [offerResponseForm, setOfferResponseForm] = useState({
+    response: 'accepted' as 'accepted' | 'rejected' | 'pending',
+    notes: '',
+  });
+  const [offerSignForm, setOfferSignForm] = useState({
+    signerId: '',
+    role: 'candidate' as 'candidate' | 'hr' | 'manager',
+  });
+
+  // REC-030: Referral Modal
+  const [isReferralModalOpen, setIsReferralModalOpen] = useState(false);
+  const [referralForm, setReferralForm] = useState({
+    referringEmployeeId: '',
+    candidateId: '',
+    role: '',
+    level: '',
+  });
+
+  // REC-021: Panel Management Modal
+  const [isPanelModalOpen, setIsPanelModalOpen] = useState(false);
+  const [panelForm, setPanelForm] = useState({
+    panelIds: '',
   });
 
   // Onboarding States
@@ -300,6 +344,28 @@ export default function Recruitment() {
       setOffers(response.data);
     } catch (err) {
       // Silently fail if backend is not running
+    }
+  }, []);
+
+  // REC-004: Fetch Hiring Stages
+  const fetchHiringStages = useCallback(async () => {
+    try {
+      const response = await recruitmentApi.stages.getAll();
+      setHiringStages(response.data);
+    } catch (err) {
+      // Silently fail if backend is not running
+    }
+  }, []);
+
+  // REC-030: Fetch Referral Applications
+  const fetchReferrals = useCallback(async () => {
+    try {
+      const response = await recruitmentApi.referrals.getApplications();
+      console.log('Fetched referral applications:', response.data);
+      // The backend should return applications with isReferral: true already set
+      // No need to store separately - they're included in the main applications fetch
+    } catch (err) {
+      console.error('Failed to fetch referrals:', err);
     }
   }, []);
 
@@ -546,7 +612,10 @@ export default function Recruitment() {
         fetchJobs(),
         fetchInterviews(),
         fetchOffers(),
+        fetchHiringStages(),
       ]);
+      // Fetch referrals after applications are loaded to properly mark them
+      await fetchReferrals();
     } catch (err) {
       // Only show error banner if user manually refreshed (not on initial mount)
       if (!isLoading) {
@@ -555,7 +624,7 @@ export default function Recruitment() {
     } finally {
       setIsLoading(false);
     }
-  }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers]);
+  }, [fetchApplications, fetchTemplates, fetchJobs, fetchInterviews, fetchOffers, fetchHiringStages, fetchReferrals]);
 
   const refreshOnboardingData = useCallback(async () => {
     setIsLoading(true);
@@ -932,6 +1001,19 @@ export default function Recruitment() {
     }
   };
 
+  // Complete an interview
+  const handleCompleteInterview = async (interviewId: string) => {
+    try {
+      await recruitmentApi.interviews.complete(interviewId);
+      await fetchInterviews();
+      alert('Interview marked as completed!');
+    } catch (err: any) {
+      console.error('Failed to complete interview:', err);
+      const errorMsg = err.response?.data?.message || 'Failed to complete interview.';
+      setError(errorMsg);
+    }
+  };
+
   const handleCreateOffer = async () => {
     try {
       const changedById = user?.id || '000000000000000000000000';
@@ -962,6 +1044,99 @@ export default function Recruitment() {
         || err.response?.data?.error 
         || 'Failed to create offer. Check console for details.';
       setError(errorMsg);
+    }
+  };
+
+  // REC-018: Respond to Offer (Candidate accepts/rejects)
+  const handleRespondToOffer = async () => {
+    if (!selectedOffer) return;
+    try {
+      await recruitmentApi.offers.respond(selectedOffer._id, {
+        response: offerResponseForm.response,
+        notes: offerResponseForm.notes || undefined,
+      });
+      setIsOfferActionsModalOpen(false);
+      setSelectedOffer(null);
+      setOfferResponseForm({ response: 'accepted', notes: '' });
+      await fetchOffers();
+    } catch (err: any) {
+      console.error('Failed to respond to offer:', err);
+      setError(err.response?.data?.message || 'Failed to respond to offer');
+    }
+  };
+
+  // REC-018: Sign Offer (E-signature)
+  const handleSignOffer = async () => {
+    if (!selectedOffer) return;
+    try {
+      const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+      if (!objectIdRegex.test(offerSignForm.signerId)) {
+        setError('Signer ID must be a valid MongoDB ObjectId');
+        return;
+      }
+      await recruitmentApi.offers.sign(selectedOffer._id, {
+        signerId: offerSignForm.signerId,
+        role: offerSignForm.role,
+      });
+      setIsOfferActionsModalOpen(false);
+      setSelectedOffer(null);
+      setOfferSignForm({ signerId: '', role: 'candidate' });
+      await fetchOffers();
+      alert('Offer signed successfully!');
+    } catch (err: any) {
+      console.error('Failed to sign offer:', err);
+      setError(err.response?.data?.message || 'Failed to sign offer');
+    }
+  };
+
+  // REC-030: Create Referral (Tag candidate as referral)
+  const handleCreateReferral = async () => {
+    try {
+      const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+      if (!objectIdRegex.test(referralForm.referringEmployeeId)) {
+        setError('Referring Employee ID must be a valid MongoDB ObjectId');
+        return;
+      }
+      if (!objectIdRegex.test(referralForm.candidateId)) {
+        setError('Candidate ID must be a valid MongoDB ObjectId');
+        return;
+      }
+      await recruitmentApi.referrals.create({
+        referringEmployeeId: referralForm.referringEmployeeId,
+        candidateId: referralForm.candidateId,
+        role: referralForm.role || undefined,
+        level: referralForm.level || undefined,
+      });
+      setIsReferralModalOpen(false);
+      setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
+      await fetchReferrals();
+      await fetchApplications(); // Refresh to show referral status
+      alert('Candidate tagged as referral successfully!');
+    } catch (err: any) {
+      console.error('Failed to create referral:', err);
+      setError(err.response?.data?.message || 'Failed to create referral');
+    }
+  };
+
+  // REC-021: Assign Interview Panel
+  const handleAssignPanel = async () => {
+    if (!selectedInterview) return;
+    try {
+      const panelIds = panelForm.panelIds.split(',').map(id => id.trim()).filter(Boolean);
+      const objectIdRegex = /^[0-9a-fA-F]{24}$/;
+      const invalidIds = panelIds.filter(id => !objectIdRegex.test(id));
+      if (invalidIds.length > 0) {
+        setError(`Invalid ObjectId(s): ${invalidIds.join(', ')}`);
+        return;
+      }
+      await recruitmentApi.interviews.assignPanel(selectedInterview._id, panelIds);
+      setIsPanelModalOpen(false);
+      setPanelForm({ panelIds: '' });
+      await fetchInterviews();
+      alert('Interview panel assigned successfully!');
+    } catch (err: any) {
+      console.error('Failed to assign panel:', err);
+      setError(err.response?.data?.message || 'Failed to assign panel');
     }
   };
 
@@ -1310,6 +1485,10 @@ export default function Recruitment() {
   };
 
   return (
+    <RouteGuard 
+      requiredRoles={['System Admin', 'HR Admin', 'HR Manager', 'HR Employee', 'Recruiter']}
+      requiredFeatures={['manageRecruitment', 'viewCandidates', 'assistRecruitment']}
+    >
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -1320,7 +1499,13 @@ export default function Recruitment() {
         
         {/* Main View Tabs */}
         <div className="flex gap-2">
-          {['pipeline', 'onboarding', 'offboarding'].map((view) => (
+          {['pipeline', 'onboarding', 'offboarding'].map((view) => {
+            // Hide onboarding tab if user doesn't have access
+            if (view === 'onboarding' && !canViewOnboarding) return null;
+            // Hide offboarding tab if user doesn't have access
+            if (view === 'offboarding' && !canManageOffboarding) return null;
+            
+            return (
             <button
               key={view}
               onClick={() => setCurrentView(view as typeof currentView)}
@@ -1332,7 +1517,8 @@ export default function Recruitment() {
             >
               {view}
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -1352,12 +1538,14 @@ export default function Recruitment() {
         <div className="space-y-6">
           {/* Pipeline Sub-tabs */}
           <div className="flex items-center gap-4 border-b border-slate-200 pb-4">
-            <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+            <div className="flex gap-1 bg-slate-100 rounded-lg p-1 flex-wrap">
               {[
                 { key: 'candidates', label: 'Candidates', icon: Users },
                 { key: 'jobs', label: 'Jobs', icon: Briefcase },
                 { key: 'interviews', label: 'Interviews', icon: Calendar },
                 { key: 'offers', label: 'Offers', icon: Gift },
+                { key: 'stages', label: 'Hiring Stages', icon: Award },
+                { key: 'referrals', label: 'Referrals', icon: Star },
                 { key: 'analytics', label: 'Analytics', icon: BarChart3 },
               ].map(({ key, label, icon: Icon }) => (
                 <button
@@ -1619,12 +1807,11 @@ export default function Recruitment() {
 
           {/* ========== INTERVIEWS TAB ========== */}
           {pipelineTab === 'interviews' && (
-            <Card title="Interview Schedule">
+            <Card title="Interview Schedule (REC-010, REC-021)">
               <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-sm text-blue-900">
-                  <strong>Note:</strong> This tab shows scheduled interviews. Applications in the &quot;Interview&quot; column 
-                  ({applications.filter(a => a.currentStage === ApplicationStage.DEPARTMENT_INTERVIEW || a.currentStage === ApplicationStage.HR_INTERVIEW).length} total) 
-                  need interviews to be scheduled separately.
+                  <strong>REC-021:</strong> Coordinate interview panels - assign members, manage availability, and collect centralized feedback/scoring.
+                  Applications in &quot;Interview&quot; stage: {applications.filter(a => a.currentStage === ApplicationStage.DEPARTMENT_INTERVIEW || a.currentStage === ApplicationStage.HR_INTERVIEW).length}
                 </p>
               </div>
               <div className="overflow-x-auto">
@@ -1635,6 +1822,7 @@ export default function Recruitment() {
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Stage</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Date</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Method</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Panel</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
                     </tr>
@@ -1660,6 +1848,15 @@ export default function Recruitment() {
                           </span>
                         </td>
                         <td className="py-3 px-4">
+                          {interview.panel && interview.panel.length > 0 ? (
+                            <span className="text-xs text-slate-600">
+                              {interview.panel.length} member(s)
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">No panel</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
                           <StatusBadge status={interview.status} />
                         </td>
                         <td className="py-3 px-4">
@@ -1667,19 +1864,38 @@ export default function Recruitment() {
                             <button 
                               onClick={() => {
                                 setSelectedInterview(interview);
+                                setPanelForm({ panelIds: interview.panel?.map(p => getIdString(p)).join(', ') || '' });
+                                setIsPanelModalOpen(true);
+                              }}
+                              className="text-sm text-purple-600 hover:text-purple-800"
+                              title="Manage Panel"
+                            >
+                              <Users className="w-4 h-4 inline" /> Panel
+                            </button>
+                            <button 
+                              onClick={() => {
+                                setSelectedInterview(interview);
                                 setIsFeedbackModalOpen(true);
                               }}
                               className="text-sm text-blue-600 hover:text-blue-800"
                             >
-                              Add Feedback
+                              Feedback
                             </button>
                             {interview.status === 'scheduled' && (
-                              <button 
-                                onClick={() => handleCancelInterview(interview._id)}
-                                className="text-sm text-red-600 hover:text-red-800"
-                              >
-                                Cancel
-                              </button>
+                              <>
+                                <button 
+                                  onClick={() => handleCompleteInterview(interview._id)}
+                                  className="text-sm text-green-600 hover:text-green-800"
+                                >
+                                  Complete
+                                </button>
+                                <button 
+                                  onClick={() => handleCancelInterview(interview._id)}
+                                  className="text-sm text-red-600 hover:text-red-800"
+                                >
+                                  Cancel
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -1687,7 +1903,7 @@ export default function Recruitment() {
                     ))}
                     {interviews.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500">
+                        <td colSpan={7} className="py-8 text-center text-slate-500">
                           No interviews scheduled
                         </td>
                       </tr>
@@ -1701,7 +1917,7 @@ export default function Recruitment() {
           {/* ========== OFFERS TAB ========== */}
           {pipelineTab === 'offers' && (
             <Card 
-              title="Offer Management"
+              title="Offer Management (REC-014, REC-018)"
               action={
                 <button 
                   onClick={() => setIsOfferModalOpen(true)}
@@ -1711,6 +1927,9 @@ export default function Recruitment() {
                 </button>
               }
             >
+              <p className="text-sm text-slate-600 mb-4">
+                Manage job offers, collect e-signatures, and track candidate responses.
+              </p>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
@@ -1721,6 +1940,7 @@ export default function Recruitment() {
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Deadline</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Response</th>
                       <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1742,12 +1962,151 @@ export default function Recruitment() {
                         <td className="py-3 px-4">
                           <StatusBadge status={offer.finalStatus} />
                         </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2">
+                            <button 
+                              onClick={() => {
+                                setSelectedOffer(offer);
+                                setIsOfferActionsModalOpen(true);
+                              }}
+                              className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded"
+                              title="Respond / Sign"
+                            >
+                              <PenLine className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                     {offers.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500">
+                        <td colSpan={7} className="py-8 text-center text-slate-500">
                           No offers created
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+
+          {/* ========== HIRING STAGES TAB (REC-004) ========== */}
+          {pipelineTab === 'stages' && (
+            <div className="space-y-6">
+              {/* Default System Stages */}
+              <Card title="System Default Stages">
+                <p className="text-sm text-slate-600 mb-4">
+                  These are the default application stages. Create custom templates below to override.
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {hiringStages.length > 0 ? (
+                    hiringStages.map((stage) => (
+                      <div key={stage.stage} className="p-4 border border-slate-200 rounded-lg bg-slate-50">
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="font-semibold text-slate-900">{getStageDisplayName(stage.stage)}</h4>
+                          <span className="text-sm text-slate-500">Order: {stage.order}</span>
+                        </div>
+                        <div className="w-full bg-slate-300 rounded-full h-2.5 mb-2">
+                          <div 
+                            className="bg-blue-600 h-2.5 rounded-full transition-all" 
+                            style={{ width: `${stage.progress}%` }}
+                          />
+                        </div>
+                        <p className="text-sm text-slate-600">{stage.progress}% complete</p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="col-span-4 text-center py-8 text-slate-500">
+                      <Award className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                      <p>Loading default stages...</p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* Display application counts per stage - only active applications */}
+              <Card title="Current Active Applications by Stage">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {Object.values(ApplicationStage).map((stage) => {
+                    const count = applications.filter(a => 
+                      a.currentStage === stage && 
+                      a.status !== ApplicationStatus.REJECTED && 
+                      a.status !== ApplicationStatus.HIRED
+                    ).length;
+                    return (
+                      <div key={stage} className="text-center p-3 bg-slate-50 rounded-lg">
+                        <p className="text-2xl font-bold text-slate-900">{count}</p>
+                        <p className="text-sm text-slate-600">{getStageDisplayName(stage)}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {/* ========== REFERRALS TAB (REC-030) ========== */}
+          {pipelineTab === 'referrals' && (
+            <Card 
+              title="Referral Management (REC-030)"
+              action={
+                <button 
+                  onClick={() => setIsReferralModalOpen(true)}
+                  className="px-3 py-1.5 bg-yellow-600 text-white text-sm rounded-lg hover:bg-yellow-700"
+                >
+                  <Star className="w-4 h-4 inline mr-1" />
+                  Tag as Referral
+                </button>
+              }
+            >
+              <p className="text-sm text-slate-600 mb-4">
+                Tag candidates as referrals to give them higher priority in interview scheduling.
+                Referral candidates are highlighted in the pipeline.
+              </p>
+              
+              {/* Referral Applications List */}
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Application</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Candidate</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Stage</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Referral</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {applications.filter(app => app.isReferral).length > 0 ? (
+                      applications.filter(app => app.isReferral).map((app) => (
+                        <tr key={app._id} className="border-b border-slate-100 hover:bg-yellow-50">
+                          <td className="py-3 px-4 font-medium text-slate-900">
+                            {getIdString(app._id).slice(-6).toUpperCase()}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {getIdString(app.candidateId).slice(-6).toUpperCase()}
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusBadge status={getStageDisplayName(app.currentStage)} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusBadge status={app.status} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="flex items-center gap-1 text-yellow-600">
+                              <Star className="w-4 h-4 fill-current" />
+                              Referral
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-slate-500">
+                          <Star className="w-12 h-12 mx-auto mb-2 text-slate-300" />
+                          <p>No referral applications yet</p>
+                          <p className="text-sm mt-1">Use the "Tag as Referral" button to mark candidates</p>
                         </td>
                       </tr>
                     )}
@@ -2209,7 +2568,7 @@ export default function Recruitment() {
                             {allReservations.equipment.map((item: any, idx: number) => (
                               <div key={idx} className="text-sm p-2 bg-blue-50 rounded">
                                 <p className="font-medium">{item.itemName}</p>
-                                <StatusBadge status={item.status || 'Reserved'} />
+                                <StatusBadge status={item.status === 'pending' ? 'Reserved' : (item.status || 'Reserved')} />
                               </div>
                             ))}
                           </div>
@@ -2227,7 +2586,7 @@ export default function Recruitment() {
                           <div className="text-sm p-2 bg-green-50 rounded">
                             <p className="font-medium">{allReservations.desk.building || 'Main Building'}</p>
                             <p className="text-slate-500">Floor: {allReservations.desk.floor || 'TBD'}</p>
-                            <StatusBadge status={allReservations.desk.status || 'pending'} />
+                            <StatusBadge status={allReservations.desk.status === 'pending' ? 'Reserved' : (allReservations.desk.status || 'Reserved')} />
                           </div>
                         ) : (
                           <p className="text-sm text-slate-400">No desk assigned</p>
@@ -2242,7 +2601,7 @@ export default function Recruitment() {
                         {allReservations?.accessCard ? (
                           <div className="text-sm p-2 bg-purple-50 rounded">
                             <p className="font-medium">Level: {allReservations.accessCard.accessLevel || 'standard'}</p>
-                            <StatusBadge status={allReservations.accessCard.status || 'pending'} />
+                            <StatusBadge status={allReservations.accessCard.status === 'pending' ? 'Reserved' : (allReservations.accessCard.status || 'Reserved')} />
                           </div>
                         ) : (
                           <p className="text-sm text-slate-400">No access card assigned</p>
@@ -2912,9 +3271,6 @@ export default function Recruitment() {
                 <p className="font-medium text-slate-900 font-mono text-lg">
                   {selectedApplication.candidateId ? getIdString(selectedApplication.candidateId).slice(-6).toUpperCase() : 'N/A'}
                 </p>
-                <p className="text-xs text-slate-400 mt-1 break-all">
-                  Full: {selectedApplication.candidateId ? getIdString(selectedApplication.candidateId) : 'Not available'}
-                </p>
               </div>
               <div>
                 <label className="text-sm text-slate-500">Current Stage</label>
@@ -3410,10 +3766,14 @@ export default function Recruitment() {
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Gross Salary *</label>
             <input
-              type="number"
-              min={0}
-              value={offerForm.grossSalary}
-              onChange={(e) => setOfferForm({ ...offerForm, grossSalary: parseFloat(e.target.value) || 0 })}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={offerForm.grossSalary || ''}
+              onChange={(e) => {
+                const val = e.target.value.replace(/[^0-9]/g, '');
+                setOfferForm({ ...offerForm, grossSalary: val === '' ? 0 : parseInt(val, 10) });
+              }}
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               placeholder="e.g., 75000"
             />
@@ -3421,10 +3781,14 @@ export default function Recruitment() {
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Signing Bonus (Optional)</label>
             <input
-              type="number"
-              min={0}
-              value={offerForm.signingBonus}
-              onChange={(e) => setOfferForm({ ...offerForm, signingBonus: parseFloat(e.target.value) || 0 })}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={offerForm.signingBonus || ''}
+              onChange={(e) => {
+                const val = e.target.value.replace(/[^0-9]/g, '');
+                setOfferForm({ ...offerForm, signingBonus: val === '' ? 0 : parseInt(val, 10) });
+              }}
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               placeholder="e.g., 5000"
             />
@@ -3473,6 +3837,252 @@ export default function Recruitment() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* REC-018: Offer Actions Modal (Respond/Sign) */}
+      <Modal
+        isOpen={isOfferActionsModalOpen}
+        onClose={() => {
+          setIsOfferActionsModalOpen(false);
+          setSelectedOffer(null);
+          setOfferResponseForm({ response: 'accepted', notes: '' });
+          setOfferSignForm({ signerId: '', role: 'candidate' });
+        }}
+        title="Offer Actions (REC-018)"
+        size="md"
+      >
+        {selectedOffer && (
+          <div className="space-y-6">
+            {/* Offer Summary */}
+            <div className="p-4 bg-slate-50 rounded-lg">
+              <h4 className="font-medium text-slate-900 mb-2">Offer Details</h4>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <p><span className="text-slate-600">Application:</span> {getIdString(selectedOffer.applicationId).slice(-6).toUpperCase()}</p>
+                <p><span className="text-slate-600">Role:</span> {selectedOffer.role}</p>
+                <p><span className="text-slate-600">Salary:</span> ${selectedOffer.grossSalary.toLocaleString()}</p>
+                <p><span className="text-slate-600">Status:</span> {selectedOffer.finalStatus}</p>
+                <p><span className="text-slate-600">Response:</span> {selectedOffer.applicantResponse}</p>
+              </div>
+            </div>
+
+            {/* Respond to Offer Section */}
+            <div className="border-t border-slate-200 pt-4">
+              <h4 className="font-medium text-slate-900 mb-3">Candidate Response</h4>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Response</label>
+                  <select
+                    value={offerResponseForm.response}
+                    onChange={(e) => setOfferResponseForm({ ...offerResponseForm, response: e.target.value as any })}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="accepted">Accept Offer</option>
+                    <option value="rejected">Reject Offer</option>
+                    <option value="pending">Keep Pending</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Notes (Optional)</label>
+                  <textarea
+                    value={offerResponseForm.notes}
+                    onChange={(e) => setOfferResponseForm({ ...offerResponseForm, notes: e.target.value })}
+                    rows={2}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="Any additional notes..."
+                  />
+                </div>
+                <button
+                  onClick={handleRespondToOffer}
+                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                  Submit Response
+                </button>
+              </div>
+            </div>
+
+            {/* Sign Offer Section */}
+            <div className="border-t border-slate-200 pt-4">
+              <h4 className="font-medium text-slate-900 mb-3">E-Signature</h4>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Signer ID *</label>
+                  <input
+                    type="text"
+                    value={offerSignForm.signerId}
+                    onChange={(e) => setOfferSignForm({ ...offerSignForm, signerId: e.target.value })}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="MongoDB ObjectId (24 hex characters)"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    Enter the MongoDB ObjectId of the person signing
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Role</label>
+                  <select
+                    value={offerSignForm.role}
+                    onChange={(e) => setOfferSignForm({ ...offerSignForm, role: e.target.value as any })}
+                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="candidate">Candidate</option>
+                    <option value="hr">HR</option>
+                    <option value="manager">Manager</option>
+                  </select>
+                </div>
+                <button
+                  onClick={handleSignOffer}
+                  disabled={!offerSignForm.signerId}
+                  className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  <PenLine className="w-4 h-4" />
+                  Sign Offer
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* REC-030: Create Referral Modal */}
+      <Modal
+        isOpen={isReferralModalOpen}
+        onClose={() => {
+          setIsReferralModalOpen(false);
+          setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
+        }}
+        title="Tag Candidate as Referral (REC-030)"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <p className="text-sm text-yellow-800">
+              <Star className="w-4 h-4 inline mr-1 fill-yellow-500 text-yellow-500" />
+              Referral candidates get priority in interview scheduling per BR 14/25.
+            </p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Referring Employee ID *</label>
+            <input
+              type="text"
+              value={referralForm.referringEmployeeId}
+              onChange={(e) => setReferralForm({ ...referralForm, referringEmployeeId: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="MongoDB ObjectId of the referring employee"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Candidate ID *</label>
+            <input
+              type="text"
+              value={referralForm.candidateId}
+              onChange={(e) => setReferralForm({ ...referralForm, candidateId: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="MongoDB ObjectId of the candidate"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Role (Optional)</label>
+            <input
+              type="text"
+              value={referralForm.role}
+              onChange={(e) => setReferralForm({ ...referralForm, role: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g., Software Engineer"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Level (Optional)</label>
+            <input
+              type="text"
+              value={referralForm.level}
+              onChange={(e) => setReferralForm({ ...referralForm, level: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="e.g., Senior, Mid, Junior"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => {
+                setIsReferralModalOpen(false);
+                setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleCreateReferral}
+              disabled={!referralForm.referringEmployeeId || !referralForm.candidateId}
+              className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <Star className="w-4 h-4" />
+              Tag as Referral
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* REC-021: Panel Management Modal */}
+      <Modal
+        isOpen={isPanelModalOpen}
+        onClose={() => {
+          setIsPanelModalOpen(false);
+          setPanelForm({ panelIds: '' });
+        }}
+        title="Manage Interview Panel (REC-021)"
+        size="md"
+      >
+        {selectedInterview && (
+          <div className="space-y-4">
+            <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+              <p className="text-sm text-purple-800">
+                <Users className="w-4 h-4 inline mr-1" />
+                Assign panel members to coordinate availability and centralize feedback collection.
+              </p>
+            </div>
+            <div className="p-4 bg-slate-50 rounded-lg">
+              <h4 className="font-medium text-slate-900 mb-2">Interview Details</h4>
+              <div className="text-sm">
+                <p><span className="text-slate-600">Application:</span> {getIdString(selectedInterview.applicationId).slice(-6).toUpperCase()}</p>
+                <p><span className="text-slate-600">Stage:</span> {getStageDisplayName(selectedInterview.stage)}</p>
+                <p><span className="text-slate-600">Date:</span> {new Date(selectedInterview.scheduledDate).toLocaleString()}</p>
+                <p><span className="text-slate-600">Current Panel:</span> {selectedInterview.panel?.length || 0} member(s)</p>
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Panel Member IDs</label>
+              <textarea
+                value={panelForm.panelIds}
+                onChange={(e) => setPanelForm({ panelIds: e.target.value })}
+                rows={3}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter comma-separated MongoDB ObjectIds of panel members"
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                Example: 507f1f77bcf86cd799439011, 507f1f77bcf86cd799439012
+              </p>
+            </div>
+            <div className="flex justify-end gap-3 pt-4">
+              <button
+                onClick={() => {
+                  setIsPanelModalOpen(false);
+                  setPanelForm({ panelIds: '' });
+                }}
+                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAssignPanel}
+                disabled={!panelForm.panelIds.trim()}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                <Users className="w-4 h-4" />
+                Assign Panel
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Create Checklist Template Modal */}
@@ -3961,5 +4571,6 @@ export default function Recruitment() {
         </div>
       </Modal>
     </div>
+    </RouteGuard>
   );
 }

@@ -575,6 +575,11 @@ export const onboardingApi = {
     }) => axios.post(`/onboarding/${onboardingId}/forms/upload`, data),
   },
 
+  // ----- ONB-005: Notifications -----
+  notifications: {
+    getForRecipient: (recipientId: string) => axios.get<any[]>(`/onboarding/notifications/${recipientId}`),
+  },
+
   // ----- Cancel Onboarding -----
   cancel: (onboardingId: string, data: {
     reason: string;

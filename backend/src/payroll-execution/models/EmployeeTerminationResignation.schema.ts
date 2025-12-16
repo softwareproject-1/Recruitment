@@ -9,16 +9,14 @@ import { BenefitStatus } from '../enums/payroll-execution-enum';
 export type EmployeeTerminationResignationDocument = HydratedDocument<EmployeeTerminationResignation>
 
 
-@Schema({ timestamps: true })
+@Schema({ timestamps: true, collection: 'employeeterminationresignation' })
 export class EmployeeTerminationResignation {
     @Prop({ type: mongoose.Schema.Types.ObjectId, ref: Employee.name, required: true })
     employeeId: mongoose.Types.ObjectId;
     @Prop({ type: mongoose.Schema.Types.ObjectId, ref: terminationAndResignationBenefits.name, required: true })
     benefitId: mongoose.Types.ObjectId;
-
     @Prop({required: true})
-    givenAmount:number; // for sake of editing Benefits amount manually given to this employee
-    
+    givenAmount:number; // for sake of editing signingBonus amount manually given to this employee
     @Prop({ type: mongoose.Schema.Types.ObjectId, ref: TerminationRequest.name, required: true })
     terminationId: mongoose.Types.ObjectId;
     @Prop({ default: BenefitStatus.PENDING, type: String, enum: BenefitStatus })
