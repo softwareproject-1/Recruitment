@@ -3880,41 +3880,6 @@ export default function Recruitment() {
               </div>
             </div>
 
-            {/* Respond to Offer Section */}
-            <div className="border-t border-slate-200 pt-4">
-              <h4 className="font-medium text-slate-900 mb-3">Candidate Response</h4>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Response</label>
-                  <select
-                    value={offerResponseForm.response}
-                    onChange={(e) => setOfferResponseForm({ ...offerResponseForm, response: e.target.value as any })}
-                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="accepted">Accept Offer</option>
-                    <option value="rejected">Reject Offer</option>
-                    <option value="pending">Keep Pending</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Notes (Optional)</label>
-                  <textarea
-                    value={offerResponseForm.notes}
-                    onChange={(e) => setOfferResponseForm({ ...offerResponseForm, notes: e.target.value })}
-                    rows={2}
-                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                    placeholder="Any additional notes..."
-                  />
-                </div>
-                <button
-                  onClick={handleRespondToOffer}
-                  className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                >
-                  Submit Response
-                </button>
-              </div>
-            </div>
-
             {/* Sign Offer Section */}
             <div className="border-t border-slate-200 pt-4">
               <h4 className="font-medium text-slate-900 mb-3">E-Signature</h4>

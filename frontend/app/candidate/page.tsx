@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import RouteGuard from '../../components/RouteGuard';
-import { Briefcase, User, FileText, Clock, Search, Shield, ClipboardCheck } from 'lucide-react';
+import { Briefcase, User, FileText, Clock, Search, Shield, ClipboardCheck, Gift } from 'lucide-react';
 import Link from 'next/link';
 
 export default function CandidateDashboard() {
@@ -44,7 +44,7 @@ export default function CandidateDashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
           {/* Browse Jobs Card (REC-007) */}
           <Link
             href="/candidate/jobs"
@@ -73,6 +73,22 @@ export default function CandidateDashboard() {
               <div>
                 <h3 className="font-semibold text-slate-900">My Applications</h3>
                 <p className="text-sm text-slate-500">Track your application status</p>
+              </div>
+            </div>
+          </Link>
+
+          {/* My Offers Card (REC-018) */}
+          <Link
+            href="/candidate/offers"
+            className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-shadow"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-lg bg-indigo-100 flex items-center justify-center">
+                <Gift className="w-6 h-6 text-indigo-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">My Offers</h3>
+                <p className="text-sm text-slate-500">Review and accept offers</p>
               </div>
             </div>
           </Link>
