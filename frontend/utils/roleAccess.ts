@@ -395,6 +395,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       '/candidate',
       '/candidate/profile',
       '/candidate/applications',
+      '/candidate/onboarding',
     ],
     features: {
       viewOwnCandidateProfile: true,
@@ -402,6 +403,10 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       viewApplicationStatus: true,
       applyToJobs: true,
       uploadDocuments: true,
+      viewOnboardingTasks: true,
+      completeOnboardingTasks: true,
+      uploadOnboardingDocuments: true,
+      viewOnboardingProgress: true,
     },
     defaultRoute: '/candidate',
   },
