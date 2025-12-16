@@ -618,3 +618,205 @@ export interface OverdueTask {
   deadline: string;
   daysOverdue: number;
 }
+// ==================== Offboarding Interfaces ====================
+
+export interface TerminationRequest {
+  _id: string;
+  employeeId: string;
+  initiator: TerminationInitiation;
+  reason: string;
+  employeeComments?: string;
+  hrComments?: string;
+  status: TerminationStatus;
+  terminationDate?: string;
+  contractId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClearanceChecklistItem {
+  department: string;
+  status: ApprovalStatus;
+  comments: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface EquipmentItem {
+  equipmentId?: string;
+  name: string;
+  returned: boolean;
+  condition?: string;
+}
+
+export interface ClearanceChecklist {
+  _id: string;
+  terminationId: string;
+  items: ClearanceChecklistItem[];
+  equipmentList: EquipmentItem[];
+  cardReturned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmployeePerformanceData {
+  hasPerformanceData: boolean;
+  latestAppraisal: {
+    id: string;
+    totalScore: number | null;
+    overallRating: string | null;
+    managerComments: string | null;
+    status: string | null;
+    publishedAt: string | null;
+  } | null;
+  allRecords: Array<{
+    id: string;
+    overallRating: string | null;
+    totalScore: number | null;
+    publishedAt: string | null;
+  }>;
+}
+
+export interface LeaveBalanceForSettlement {
+  totalRemainingDays: number;
+  entitlements: Array<{
+    leaveTypeId: string;
+    leaveTypeName: string;
+    remaining: number;
+    taken: number;
+    pending: number;
+  }>;
+}
+
+export interface EmployeeOffboardingContext {
+  employeeNumber: string | null;
+  dateOfHire: string | null;
+  bankName: string | null;
+  bankAccountNumber: string | null;
+  primaryDepartmentId: string | null;
+  status: string;
+}
+
+export interface AccessRevocationSchedule {
+  scheduled: boolean;
+  taskId: string | null;
+  systems: string[];
+  effectiveDate: string;
+}
+
+export interface ImmediateRevocationResult {
+  success: boolean;
+  systemRoleDeactivated: boolean;
+  revokedSystems: string[];
+}
+
+export interface TerminationSettlement {
+  termination: TerminationRequest;
+  clearanceComplete: boolean;
+}
+
+export interface CompleteSettlementData {
+  termination: TerminationRequest;
+  clearanceComplete: boolean;
+  settlementData: {
+    employeeId: string;
+    terminationDate?: string;
+    reason: string;
+    initiator: TerminationInitiation;
+  };
+  leaveBalance: LeaveBalanceForSettlement;
+  employeeContext: EmployeeOffboardingContext | null;
+}
+
+export interface FinalSettlementResult {
+  success: boolean;
+  message: string;
+  leaveBalanceIncluded: number;
+  encashmentDetails?: {
+    totalEncashment: number;
+    dailySalaryRate: number;
+    settlements: Array<{
+      leaveTypeName: string;
+      unusedDays: number;
+      encashableDays: number;
+      encashmentAmount: number;
+    }>;
+  };
+}
+
+// ==================== Offboarding Request DTOs ====================
+
+export interface InitiateTerminationReviewRequest {
+  employeeId: string;
+  contractId: string;
+  reason: string;
+  initiator: TerminationInitiation;
+  comments?: string;
+  notifyUserId?: string;
+}
+
+export interface UpdateTerminationStatusRequest {
+  status: TerminationStatus;
+  comments?: string;
+  terminationDate?: string;
+}
+
+export interface CreateResignationRequest {
+  employeeId: string;
+  contractId: string;
+  reason: string;
+  requestedLastDay?: string;
+  comments?: string;
+  hrManagerId?: string;
+}
+
+export interface ReviewResignationRequest {
+  status: TerminationStatus;
+  hrComments?: string;
+  approvedLastDay?: string;
+}
+
+export interface CreateChecklistRequest {
+  terminationId: string;
+  departments?: string[];
+  hrManagerId?: string;
+}
+
+export interface AddEquipmentRequest {
+  equipment: Array<{ name: string; equipmentId?: string }>;
+}
+
+export interface DepartmentSignOffRequest {
+  department: string;
+  status: ApprovalStatus;
+  comments?: string;
+}
+
+export interface UpdateEquipmentReturnRequest {
+  equipmentId: string;
+  returned: boolean;
+  condition?: string;
+}
+
+export interface UpdateAccessCardReturnRequest {
+  returned: boolean;
+}
+
+export interface ScheduleRevocationRequest {
+  employeeId: string;
+  revocationDate: string;
+  terminationId?: string;
+}
+
+export type RevocationReason = 'termination' | 'resignation' | 'no_show' | 'contract_cancelled';
+
+export interface RevokeImmediatelyRequest {
+  employeeId: string;
+  reason: RevocationReason;
+  terminationId?: string;
+}
+
+export interface TriggerSettlementRequest {
+  triggeredBy: string;
+  notes?: string;
+}

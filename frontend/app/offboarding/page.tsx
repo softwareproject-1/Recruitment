@@ -1,0 +1,960 @@
+'use client'
+
+import { useState, useEffect, useCallback } from 'react';
+import { Card } from '../../components/Card';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Modal } from '../../components/Modal';
+import { 
+  UserMinus, 
+  FileText, 
+  Key, 
+  Package, 
+  RefreshCw,
+  ClipboardCheck,
+  DollarSign,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Building2,
+  User,
+  Calendar,
+  Send,
+  Eye,
+  Trash2,
+  Shield,
+  Wallet,
+} from 'lucide-react';
+import { offboardingApi, employeeProfileApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import {
+  TerminationRequest,
+  ClearanceChecklist,
+  TerminationStatus,
+  TerminationInitiation,
+  ApprovalStatus,
+  CompleteSettlementData,
+  LeaveBalanceForSettlement,
+  EmployeePerformanceData,
+} from '../../lib/types';
+
+// Import components
+import { TerminationReviewModal } from './components/TerminationReviewModal';
+import { ResignationForm } from './components/ResignationForm';
+import { ResignationTracker } from './components/ResignationTracker';
+import { ClearanceChecklistView } from './components/ClearanceChecklistView';
+import { AccessRevocationPanel } from './components/AccessRevocationPanel';
+import { SettlementSummary } from './components/SettlementSummary';
+
+// Helper function to get status color
+function getStatusColor(status: TerminationStatus): string {
+  switch (status) {
+    case TerminationStatus.PENDING:
+      return 'bg-yellow-100 text-yellow-800';
+    case TerminationStatus.UNDER_REVIEW:
+      return 'bg-blue-100 text-blue-800';
+    case TerminationStatus.APPROVED:
+      return 'bg-green-100 text-green-800';
+    case TerminationStatus.REJECTED:
+      return 'bg-red-100 text-red-800';
+    default:
+      return 'bg-gray-100 text-gray-800';
+  }
+}
+
+// Helper function to get initiator display name
+function getInitiatorDisplay(initiator: TerminationInitiation): string {
+  switch (initiator) {
+    case TerminationInitiation.EMPLOYEE:
+      return 'Employee (Resignation)';
+    case TerminationInitiation.HR:
+      return 'HR Initiated';
+    case TerminationInitiation.MANAGER:
+      return 'Manager Initiated';
+    default:
+      return initiator;
+  }
+}
+
+export default function Offboarding() {
+  const { user, isHRManager, isHREmployee } = useAuth();
+  const isHR = isHRManager() || isHREmployee();
+  
+  // Tab state
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'terminations' | 'resignations' | 'approvals' | 'clearance' | 'settlement'>('dashboard');
+  
+  // Data states
+  const [pendingTerminations, setPendingTerminations] = useState<TerminationRequest[]>([]);
+  const [myResignations, setMyResignations] = useState<TerminationRequest[]>([]);
+  const [pendingSettlements, setPendingSettlements] = useState<TerminationRequest[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  
+  // Selected case for detail view
+  const [selectedTermination, setSelectedTermination] = useState<TerminationRequest | null>(null);
+  const [selectedChecklist, setSelectedChecklist] = useState<ClearanceChecklist | null>(null);
+  
+  // Modal states
+  const [isTerminationModalOpen, setIsTerminationModalOpen] = useState(false);
+  const [isResignationModalOpen, setIsResignationModalOpen] = useState(false);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isClearanceModalOpen, setIsClearanceModalOpen] = useState(false);
+  const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
+  const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
+  
+  // UI states
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Fetch data functions
+  const fetchPendingTerminations = useCallback(async () => {
+    try {
+      const response = await offboardingApi.termination.getPending();
+      setPendingTerminations(response.data);
+    } catch (err) {
+      console.error('Failed to fetch pending terminations:', err);
+    }
+  }, []);
+
+  const fetchMyResignations = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const response = await offboardingApi.resignation.getMy(user.id);
+      setMyResignations(response.data);
+    } catch (err) {
+      console.error('Failed to fetch my resignations:', err);
+    }
+  }, [user?.id]);
+
+  const fetchPendingSettlements = useCallback(async () => {
+    try {
+      const response = await offboardingApi.settlement.getPending();
+      setPendingSettlements(response.data);
+    } catch (err) {
+      console.error('Failed to fetch pending settlements:', err);
+    }
+  }, []);
+
+  const fetchEmployees = useCallback(async () => {
+    try {
+      const response = await employeeProfileApi.getAll();
+      setEmployees(response.data);
+    } catch (err) {
+      console.error('Failed to fetch employees:', err);
+    }
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      await Promise.all([
+        fetchPendingTerminations(),
+        fetchMyResignations(),
+        fetchPendingSettlements(),
+        fetchEmployees(),
+      ]);
+    } catch (err) {
+      setError('Failed to refresh data. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchPendingTerminations, fetchMyResignations, fetchPendingSettlements, fetchEmployees]);
+
+  // Load data on mount and when user changes
+  useEffect(() => {
+    refreshData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Load checklist for a termination
+  const loadChecklist = useCallback(async (terminationId: string) => {
+    try {
+      const response = await offboardingApi.checklist.getByTermination(terminationId);
+      setSelectedChecklist(response.data);
+    } catch (err: any) {
+      if (err.response?.status === 404) {
+        setSelectedChecklist(null);
+      } else {
+        console.error('Failed to load checklist:', err);
+      }
+    }
+  }, []);
+
+  // Handle termination detail view
+  const handleViewTermination = async (termination: TerminationRequest) => {
+    setSelectedTermination(termination);
+    await loadChecklist(termination._id);
+    setIsDetailModalOpen(true);
+  };
+
+  // Handle create checklist
+  const handleCreateChecklist = async (terminationId: string) => {
+    try {
+      const response = await offboardingApi.checklist.create({
+        terminationId,
+        hrManagerId: user?.id,
+      });
+      setSelectedChecklist(response.data);
+      setSuccessMessage('Offboarding checklist created successfully');
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to create checklist');
+    }
+  };
+
+  // Tab configuration
+  const tabs = [
+    { id: 'dashboard', label: 'Dashboard', icon: <ClipboardCheck className="w-4 h-4" /> },
+    ...(isHR ? [{ id: 'terminations', label: 'Terminations', icon: <UserMinus className="w-4 h-4" /> }] : []),
+    { id: 'resignations', label: 'My Resignations', icon: <FileText className="w-4 h-4" /> },
+    ...(isHR ? [{ id: 'approvals', label: 'Pending Approvals', icon: <Clock className="w-4 h-4" /> }] : []),
+    ...(isHR ? [{ id: 'clearance', label: 'Clearance', icon: <CheckCircle2 className="w-4 h-4" /> }] : []),
+    ...(isHR ? [{ id: 'settlement', label: 'Settlement', icon: <DollarSign className="w-4 h-4" /> }] : []),
+  ];
+
+  // Stats for dashboard
+  const stats = {
+    pendingTerminations: pendingTerminations.filter(t => t.status === TerminationStatus.PENDING).length,
+    underReview: pendingTerminations.filter(t => t.status === TerminationStatus.UNDER_REVIEW).length,
+    approved: pendingTerminations.filter(t => t.status === TerminationStatus.APPROVED).length,
+    pendingSettlements: pendingSettlements.length,
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 mb-2">Offboarding Management</h1>
+          <p className="text-slate-600">Manage terminations, resignations, clearance, and final settlements</p>
+        </div>
+        <button
+          onClick={refreshData}
+          disabled={isLoading}
+          className="flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors disabled:opacity-50"
+        >
+          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Error/Success Messages */}
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3">
+          <AlertTriangle className="w-5 h-5 text-red-600" />
+          <p className="text-red-700">{error}</p>
+          <button onClick={() => setError(null)} className="ml-auto text-red-600 hover:text-red-800">
+            <XCircle className="w-5 h-5" />
+          </button>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="p-4 bg-green-50 border border-green-200 rounded-lg flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-green-600" />
+          <p className="text-green-700">{successMessage}</p>
+        </div>
+      )}
+
+      {/* Tab Navigation */}
+      <div className="flex gap-2 border-b border-slate-200 pb-2 overflow-x-auto">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setCurrentTab(tab.id as any)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg whitespace-nowrap transition-colors ${
+              currentTab === tab.id
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {tab.icon}
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Dashboard Tab */}
+      {currentTab === 'dashboard' && (
+        <div className="space-y-6">
+          {/* Stats Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card>
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-yellow-100 rounded-lg">
+                  <Clock className="w-6 h-6 text-yellow-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Pending</p>
+                  <p className="text-2xl font-bold text-slate-900">{stats.pendingTerminations}</p>
+                </div>
+              </div>
+            </Card>
+            <Card>
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-blue-100 rounded-lg">
+                  <Eye className="w-6 h-6 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Under Review</p>
+                  <p className="text-2xl font-bold text-slate-900">{stats.underReview}</p>
+                </div>
+              </div>
+            </Card>
+            <Card>
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-green-100 rounded-lg">
+                  <CheckCircle2 className="w-6 h-6 text-green-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Approved</p>
+                  <p className="text-2xl font-bold text-slate-900">{stats.approved}</p>
+                </div>
+              </div>
+            </Card>
+            <Card>
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-purple-100 rounded-lg">
+                  <Wallet className="w-6 h-6 text-purple-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Pending Settlements</p>
+                  <p className="text-2xl font-bold text-slate-900">{stats.pendingSettlements}</p>
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          {/* Quick Actions */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {isHR && (
+              <Card title="HR Actions">
+                <div className="space-y-3">
+                  <button
+                    onClick={() => setIsTerminationModalOpen(true)}
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 transition-colors"
+                  >
+                    <UserMinus className="w-5 h-5" />
+                    <span>Initiate Termination Review</span>
+                  </button>
+                  <button
+                    onClick={() => setCurrentTab('approvals')}
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors"
+                  >
+                    <FileText className="w-5 h-5" />
+                    <span>Review Pending Approvals ({stats.pendingTerminations + stats.underReview})</span>
+                  </button>
+                  <button
+                    onClick={() => setCurrentTab('settlement')}
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 transition-colors"
+                  >
+                    <DollarSign className="w-5 h-5" />
+                    <span>Process Settlements ({stats.pendingSettlements})</span>
+                  </button>
+                </div>
+              </Card>
+            )}
+            <Card title="Employee Actions">
+              <div className="space-y-3">
+                <button
+                  onClick={() => setIsResignationModalOpen(true)}
+                  className="w-full flex items-center gap-3 px-4 py-3 bg-amber-50 text-amber-700 rounded-lg hover:bg-amber-100 transition-colors"
+                >
+                  <FileText className="w-5 h-5" />
+                  <span>Submit Resignation Request</span>
+                </button>
+                <button
+                  onClick={() => setCurrentTab('resignations')}
+                  className="w-full flex items-center gap-3 px-4 py-3 bg-slate-50 text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+                >
+                  <Eye className="w-5 h-5" />
+                  <span>Track My Resignations</span>
+                </button>
+              </div>
+            </Card>
+          </div>
+
+          {/* Recent Cases */}
+          <Card title="Recent Offboarding Cases">
+            {pendingTerminations.length === 0 ? (
+              <p className="text-slate-500 text-center py-8">No active offboarding cases</p>
+            ) : (
+              <div className="space-y-3">
+                {pendingTerminations.slice(0, 5).map((termination) => (
+                  <div
+                    key={termination._id}
+                    className="flex items-center justify-between p-4 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                    onClick={() => handleViewTermination(termination)}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="p-2 bg-white rounded-lg shadow-sm">
+                        <User className="w-5 h-5 text-slate-600" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          Employee: {termination.employeeId.slice(-6).toUpperCase()}
+                        </p>
+                        <p className="text-sm text-slate-600">{getInitiatorDisplay(termination.initiator)}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(termination.status)}`}>
+                        {termination.status.replace('_', ' ').toUpperCase()}
+                      </span>
+                      <Eye className="w-4 h-4 text-slate-400" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Terminations Tab (HR Only) - OFF-001 */}
+      {currentTab === 'terminations' && isHR && (
+        <div className="space-y-6">
+          <div className="flex justify-end">
+            <button
+              onClick={() => setIsTerminationModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+            >
+              <UserMinus className="w-4 h-4" />
+              Initiate Termination
+            </button>
+          </div>
+
+          <Card title="All Termination Cases">
+            {pendingTerminations.length === 0 ? (
+              <p className="text-slate-500 text-center py-8">No termination cases found</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Employee</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Initiator</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Reason</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Status</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Date</th>
+                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingTerminations.map((termination) => (
+                      <tr key={termination._id} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="py-3 px-4">
+                          <span className="font-mono text-sm">{termination.employeeId.slice(-6).toUpperCase()}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-sm">{getInitiatorDisplay(termination.initiator)}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-sm text-slate-600 truncate max-w-xs block">{termination.reason}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(termination.status)}`}>
+                            {termination.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-sm text-slate-600">
+                            {new Date(termination.createdAt).toLocaleDateString()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <button
+                            onClick={() => handleViewTermination(termination)}
+                            className="text-blue-600 hover:text-blue-800"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Resignations Tab - OFF-018/019 */}
+      {currentTab === 'resignations' && (
+        <div className="space-y-6">
+          <div className="flex justify-end">
+            <button
+              onClick={() => setIsResignationModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors"
+            >
+              <FileText className="w-4 h-4" />
+              Submit Resignation
+            </button>
+          </div>
+
+          <ResignationTracker
+            resignations={myResignations}
+            onRefresh={fetchMyResignations}
+          />
+        </div>
+      )}
+
+      {/* Pending Approvals Tab (HR Only) */}
+      {currentTab === 'approvals' && isHR && (
+        <div className="space-y-6">
+          <Card title="Pending Resignation Approvals">
+            {pendingTerminations.filter(t => 
+              t.initiator === TerminationInitiation.EMPLOYEE && 
+              (t.status === TerminationStatus.PENDING || t.status === TerminationStatus.UNDER_REVIEW)
+            ).length === 0 ? (
+              <p className="text-slate-500 text-center py-8">No pending approvals</p>
+            ) : (
+              <div className="space-y-4">
+                {pendingTerminations
+                  .filter(t => 
+                    t.initiator === TerminationInitiation.EMPLOYEE && 
+                    (t.status === TerminationStatus.PENDING || t.status === TerminationStatus.UNDER_REVIEW)
+                  )
+                  .map((termination) => (
+                    <div
+                      key={termination._id}
+                      className="p-4 border border-slate-200 rounded-lg"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            Resignation Request - {termination.employeeId.slice(-6).toUpperCase()}
+                          </p>
+                          <p className="text-sm text-slate-600">
+                            Submitted: {new Date(termination.createdAt).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(termination.status)}`}>
+                          {termination.status.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 mb-4">{termination.reason}</p>
+                      {termination.employeeComments && (
+                        <p className="text-sm text-slate-600 mb-4 italic">"{termination.employeeComments}"</p>
+                      )}
+                      <div className="flex gap-2">
+                        <button
+                          onClick={async () => {
+                            try {
+                              await offboardingApi.resignation.review(termination._id, {
+                                status: TerminationStatus.APPROVED,
+                                hrComments: 'Resignation approved',
+                              });
+                              setSuccessMessage('Resignation approved successfully');
+                              fetchPendingTerminations();
+                            } catch (err: any) {
+                              setError(err.response?.data?.message || 'Failed to approve');
+                            }
+                          }}
+                          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              await offboardingApi.resignation.review(termination._id, {
+                                status: TerminationStatus.REJECTED,
+                                hrComments: 'Resignation rejected',
+                              });
+                              setSuccessMessage('Resignation rejected');
+                              fetchPendingTerminations();
+                            } catch (err: any) {
+                              setError(err.response?.data?.message || 'Failed to reject');
+                            }
+                          }}
+                          className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          onClick={() => handleViewTermination(termination)}
+                          className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                        >
+                          View Details
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Clearance Tab (HR Only) - OFF-006/010 */}
+      {currentTab === 'clearance' && isHR && (
+        <div className="space-y-6">
+          <Card title="Approved Cases Requiring Clearance">
+            {pendingTerminations.filter(t => t.status === TerminationStatus.APPROVED).length === 0 ? (
+              <p className="text-slate-500 text-center py-8">No approved cases pending clearance</p>
+            ) : (
+              <div className="space-y-4">
+                {pendingTerminations
+                  .filter(t => t.status === TerminationStatus.APPROVED)
+                  .map((termination) => (
+                    <div
+                      key={termination._id}
+                      className="p-4 border border-slate-200 rounded-lg"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            Employee: {termination.employeeId.slice(-6).toUpperCase()}
+                          </p>
+                          <p className="text-sm text-slate-600">{getInitiatorDisplay(termination.initiator)}</p>
+                        </div>
+                        <StatusBadge status="Approved" />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={async () => {
+                            setSelectedTermination(termination);
+                            await loadChecklist(termination._id);
+                            setIsClearanceModalOpen(true);
+                          }}
+                          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                        >
+                          <ClipboardCheck className="w-4 h-4" />
+                          Manage Clearance
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedTermination(termination);
+                            setIsAccessModalOpen(true);
+                          }}
+                          className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+                        >
+                          <Shield className="w-4 h-4" />
+                          Access Revocation
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Settlement Tab (HR Only) - OFF-013 */}
+      {currentTab === 'settlement' && isHR && (
+        <div className="space-y-6">
+          <Card title="Pending Final Settlements">
+            {pendingSettlements.length === 0 ? (
+              <p className="text-slate-500 text-center py-8">No pending settlements</p>
+            ) : (
+              <div className="space-y-4">
+                {pendingSettlements.map((termination) => (
+                  <div
+                    key={termination._id}
+                    className="p-4 border border-slate-200 rounded-lg"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          Employee: {termination.employeeId.slice(-6).toUpperCase()}
+                        </p>
+                        <p className="text-sm text-slate-600">
+                          Termination Date: {termination.terminationDate 
+                            ? new Date(termination.terminationDate).toLocaleDateString() 
+                            : 'Not set'}
+                        </p>
+                      </div>
+                      <StatusBadge status={termination.status} />
+                    </div>
+                    <button
+                      onClick={() => {
+                        setSelectedTermination(termination);
+                        setIsSettlementModalOpen(true);
+                      }}
+                      className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                    >
+                      <DollarSign className="w-4 h-4" />
+                      Process Settlement
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Termination Review Modal - OFF-001 */}
+      <TerminationReviewModal
+        isOpen={isTerminationModalOpen}
+        onClose={() => setIsTerminationModalOpen(false)}
+        employees={employees}
+        userId={user?.id || ''}
+        onSuccess={() => {
+          setSuccessMessage('Termination review initiated successfully');
+          fetchPendingTerminations();
+          setTimeout(() => setSuccessMessage(null), 3000);
+        }}
+        onError={(msg) => setError(msg)}
+      />
+
+      {/* Resignation Form Modal - OFF-018 */}
+      <ResignationForm
+        isOpen={isResignationModalOpen}
+        onClose={() => setIsResignationModalOpen(false)}
+        userId={user?.id || ''}
+        onSuccess={() => {
+          setSuccessMessage('Resignation request submitted successfully');
+          fetchMyResignations();
+          fetchPendingTerminations();
+          setTimeout(() => setSuccessMessage(null), 3000);
+        }}
+        onError={(msg) => setError(msg)}
+      />
+
+      {/* Detail Modal */}
+      <Modal
+        isOpen={isDetailModalOpen}
+        onClose={() => {
+          setIsDetailModalOpen(false);
+          setSelectedTermination(null);
+          setSelectedChecklist(null);
+        }}
+        title="Offboarding Case Details"
+        size="xl"
+      >
+        {selectedTermination && (
+          <div className="space-y-6">
+            {/* Basic Info */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm text-slate-600">Employee ID</label>
+                <p className="font-mono">{selectedTermination.employeeId}</p>
+              </div>
+              <div>
+                <label className="text-sm text-slate-600">Status</label>
+                <p>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(selectedTermination.status)}`}>
+                    {selectedTermination.status.replace('_', ' ')}
+                  </span>
+                </p>
+              </div>
+              <div>
+                <label className="text-sm text-slate-600">Initiator</label>
+                <p>{getInitiatorDisplay(selectedTermination.initiator)}</p>
+              </div>
+              <div>
+                <label className="text-sm text-slate-600">Created</label>
+                <p>{new Date(selectedTermination.createdAt).toLocaleString()}</p>
+              </div>
+            </div>
+
+            {/* Reason */}
+            <div>
+              <label className="text-sm text-slate-600">Reason</label>
+              <p className="p-3 bg-slate-50 rounded-lg mt-1">{selectedTermination.reason}</p>
+            </div>
+
+            {/* Comments */}
+            {selectedTermination.employeeComments && (
+              <div>
+                <label className="text-sm text-slate-600">Employee Comments</label>
+                <p className="p-3 bg-slate-50 rounded-lg mt-1 italic">{selectedTermination.employeeComments}</p>
+              </div>
+            )}
+            {selectedTermination.hrComments && (
+              <div>
+                <label className="text-sm text-slate-600">HR Comments</label>
+                <p className="p-3 bg-slate-50 rounded-lg mt-1">{selectedTermination.hrComments}</p>
+              </div>
+            )}
+
+            {/* Checklist Status */}
+            {selectedTermination.status === TerminationStatus.APPROVED && (
+              <div className="border-t pt-4">
+                <h4 className="font-medium text-slate-900 mb-3">Clearance Checklist</h4>
+                {selectedChecklist ? (
+                  <ClearanceChecklistView
+                    checklist={selectedChecklist}
+                    userId={user?.id || ''}
+                    onUpdate={() => loadChecklist(selectedTermination._id)}
+                    onError={(msg) => setError(msg)}
+                  />
+                ) : (
+                  <div className="text-center py-4">
+                    <p className="text-slate-600 mb-3">No clearance checklist created yet</p>
+                    <button
+                      onClick={() => handleCreateChecklist(selectedTermination._id)}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                    >
+                      Create Checklist
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Actions for pending cases */}
+            {isHR && selectedTermination.status === TerminationStatus.PENDING && (
+              <div className="border-t pt-4 flex gap-3">
+                <button
+                  onClick={async () => {
+                    try {
+                      await offboardingApi.termination.updateStatus(selectedTermination._id, {
+                        status: TerminationStatus.UNDER_REVIEW,
+                        comments: 'Review started',
+                      });
+                      setSuccessMessage('Case moved to review');
+                      fetchPendingTerminations();
+                      setIsDetailModalOpen(false);
+                    } catch (err: any) {
+                      setError(err.response?.data?.message || 'Failed to update status');
+                    }
+                  }}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Start Review
+                </button>
+              </div>
+            )}
+
+            {isHR && selectedTermination.status === TerminationStatus.UNDER_REVIEW && (
+              <div className="border-t pt-4 flex gap-3">
+                <button
+                  onClick={async () => {
+                    try {
+                      await offboardingApi.termination.updateStatus(selectedTermination._id, {
+                        status: TerminationStatus.APPROVED,
+                        comments: 'Approved by HR',
+                        terminationDate: new Date().toISOString(),
+                      });
+                      setSuccessMessage('Termination approved');
+                      fetchPendingTerminations();
+                      setIsDetailModalOpen(false);
+                    } catch (err: any) {
+                      setError(err.response?.data?.message || 'Failed to approve');
+                    }
+                  }}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await offboardingApi.termination.updateStatus(selectedTermination._id, {
+                        status: TerminationStatus.REJECTED,
+                        comments: 'Rejected by HR',
+                      });
+                      setSuccessMessage('Termination rejected');
+                      fetchPendingTerminations();
+                      setIsDetailModalOpen(false);
+                    } catch (err: any) {
+                      setError(err.response?.data?.message || 'Failed to reject');
+                    }
+                  }}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                >
+                  Reject
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Clearance Modal - OFF-006/010 */}
+      <Modal
+        isOpen={isClearanceModalOpen}
+        onClose={() => {
+          setIsClearanceModalOpen(false);
+          setSelectedTermination(null);
+          setSelectedChecklist(null);
+        }}
+        title="Clearance Management"
+        size="xl"
+      >
+        {selectedTermination && (
+          <div className="space-y-4">
+            <div className="p-3 bg-slate-50 rounded-lg">
+              <p className="text-sm text-slate-600">Employee ID</p>
+              <p className="font-mono">{selectedTermination.employeeId}</p>
+            </div>
+            
+            {selectedChecklist ? (
+              <ClearanceChecklistView
+                checklist={selectedChecklist}
+                userId={user?.id || ''}
+                onUpdate={() => loadChecklist(selectedTermination._id)}
+                onError={(msg) => setError(msg)}
+              />
+            ) : (
+              <div className="text-center py-8">
+                <p className="text-slate-600 mb-4">No clearance checklist exists for this case</p>
+                <button
+                  onClick={() => handleCreateChecklist(selectedTermination._id)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Create Checklist
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Access Revocation Modal - OFF-007 */}
+      <Modal
+        isOpen={isAccessModalOpen}
+        onClose={() => {
+          setIsAccessModalOpen(false);
+          setSelectedTermination(null);
+        }}
+        title="Access Revocation"
+        size="lg"
+      >
+        {selectedTermination && (
+          <AccessRevocationPanel
+            employeeId={selectedTermination.employeeId}
+            terminationId={selectedTermination._id}
+            onSuccess={(msg) => {
+              setSuccessMessage(msg);
+              setTimeout(() => setSuccessMessage(null), 3000);
+            }}
+            onError={(msg) => setError(msg)}
+          />
+        )}
+      </Modal>
+
+      {/* Settlement Modal - OFF-013 */}
+      <Modal
+        isOpen={isSettlementModalOpen}
+        onClose={() => {
+          setIsSettlementModalOpen(false);
+          setSelectedTermination(null);
+        }}
+        title="Final Settlement"
+        size="xl"
+      >
+        {selectedTermination && (
+          <SettlementSummary
+            terminationId={selectedTermination._id}
+            employeeId={selectedTermination.employeeId}
+            userId={user?.id || ''}
+            onSuccess={(msg) => {
+              setSuccessMessage(msg);
+              fetchPendingSettlements();
+              setIsSettlementModalOpen(false);
+              setTimeout(() => setSuccessMessage(null), 3000);
+            }}
+            onError={(msg) => setError(msg)}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}

@@ -37,9 +37,9 @@ import {
   Edit,
   Settings,
 } from 'lucide-react';
-import { recruitmentApi, onboardingApi } from '../../services/api';
+import { recruitmentApi, onboardingApi, offboardingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { mockOnboardingTasks, mockOffboardingCases } from '../../lib/api';
+import { mockOnboardingTasks } from '../../lib/api';
 import { 
   Application, 
   ApplicationStage, 
@@ -56,6 +56,9 @@ import {
   ChecklistTemplate,
   ChecklistTaskTemplate,
   ComplianceDocument,
+  TerminationRequest,
+  TerminationStatus,
+  TerminationInitiation,
   Reservation,
   SystemProvisioning,
   HiringStage,
@@ -125,6 +128,16 @@ export default function Recruitment() {
   const [hiringStages, setHiringStages] = useState<HiringStage[]>([]);
   const [referrals, setReferrals] = useState<Referral[]>([]);
   
+  // Offboarding data states
+  const [offboardingCases, setOffboardingCases] = useState<TerminationRequest[]>([]);
+  const [isOffboardingLoading, setIsOffboardingLoading] = useState(false);
+  const [offboardingSuccess, setOffboardingSuccess] = useState<string | null>(null);
+  const [employeePerformanceData, setEmployeePerformanceData] = useState<any>(null);
+  const [isLoadingPerformance, setIsLoadingPerformance] = useState(false);
+  const [expandedOffboardingCase, setExpandedOffboardingCase] = useState<string | null>(null);
+  const [offboardingChecklists, setOffboardingChecklists] = useState<{ [key: string]: any }>({});
+  const [newEquipment, setNewEquipment] = useState({ name: '', equipmentId: '' });
+  
   // UI states
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,8 +148,11 @@ export default function Recruitment() {
   const [isOffboardingModalOpen, setIsOffboardingModalOpen] = useState(false);
   const [offboardingForm, setOffboardingForm] = useState({
     type: 'Resignation' as 'Resignation' | 'Termination',
+    employeeId: '',
+    contractId: '',
     lastWorkingDay: '',
     reason: '',
+    comments: '',
   });
 
   // Job Template Modal
@@ -382,6 +398,210 @@ export default function Recruitment() {
     }
   }, []);
 
+  const fetchOffboardingCases = useCallback(async () => {
+    try {
+      const response = await offboardingApi.termination.getPending();
+      setOffboardingCases(response.data);
+    } catch (err: any) {
+      console.error('Failed to fetch offboarding cases:', err);
+      if (err.response?.status !== 401) {
+        console.warn('Could not load offboarding data');
+      }
+    }
+  }, []);
+
+  const fetchEmployeePerformance = useCallback(async (employeeId: string) => {
+    if (!employeeId || employeeId.length !== 24) {
+      setEmployeePerformanceData(null);
+      return;
+    }
+    
+    setIsLoadingPerformance(true);
+    try {
+      const response = await offboardingApi.termination.getEmployeePerformance(employeeId);
+      setEmployeePerformanceData(response.data);
+    } catch (err: any) {
+      console.error('Failed to fetch employee performance:', err);
+      setEmployeePerformanceData(null);
+    } finally {
+      setIsLoadingPerformance(false);
+    }
+  }, []);
+
+  const fetchOffboardingChecklist = useCallback(async (terminationId: string) => {
+    try {
+      const response = await offboardingApi.checklist.getByTermination(terminationId);
+      setOffboardingChecklists(prev => ({ ...prev, [terminationId]: response.data }));
+    } catch (err: any) {
+      // 404 is expected when no checklist exists yet - this is not an error
+      if (err.response?.status !== 404) {
+        console.error('Failed to fetch checklist:', err);
+      }
+      setOffboardingChecklists(prev => ({ ...prev, [terminationId]: null }));
+    }
+  }, []);
+
+  const createOffboardingChecklist = async (terminationId: string) => {
+    try {
+      const response = await offboardingApi.checklist.create({ terminationId });
+      // Use the created checklist directly from response
+      setOffboardingChecklists(prev => ({ ...prev, [terminationId]: response.data }));
+      setOffboardingSuccess('Checklist created successfully');
+      setTimeout(() => setOffboardingSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Failed to create checklist:', err);
+      console.error('Error details:', err.response?.data);
+      const errorMsg = err.response?.data?.message || 'Failed to create checklist';
+      setError(errorMsg);
+    }
+  };
+
+  const addEquipmentToChecklist = async (checklistId: string, terminationId: string) => {
+    if (!newEquipment.name) return;
+    
+    try {
+      // Only include equipmentId if it's a valid 24-character MongoDB ObjectId
+      const isValidObjectId = newEquipment.equipmentId && newEquipment.equipmentId.length === 24 && /^[a-f0-9]{24}$/i.test(newEquipment.equipmentId);
+      
+      const response = await offboardingApi.checklist.addEquipment(checklistId, {
+        equipment: [{
+          name: newEquipment.name,
+          ...(isValidObjectId && { equipmentId: newEquipment.equipmentId })
+        }]
+      });
+      setNewEquipment({ name: '', equipmentId: '' });
+      // Use the updated checklist from the response
+      setOffboardingChecklists(prev => ({ ...prev, [terminationId]: response.data }));
+      setOffboardingSuccess('Equipment added to checklist');
+      setTimeout(() => setOffboardingSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Failed to add equipment:', err);
+      console.error('Error details:', err.response?.data);
+      const errorMsg = err.response?.data?.message 
+        || (Array.isArray(err.response?.data?.message) ? err.response?.data?.message.join(', ') : null)
+        || 'Failed to add equipment';
+      setError(errorMsg);
+    }
+  };
+
+  const markEquipmentReturned = async (checklistId: string, equipmentId: string, terminationId: string, returned: boolean) => {
+    try {
+      await offboardingApi.clearance.updateEquipmentReturn(checklistId, {
+        equipmentId,
+        returned,
+        condition: returned ? 'good' : undefined
+      });
+      await fetchOffboardingChecklist(terminationId);
+    } catch (err: any) {
+      console.error('Failed to update equipment:', err);
+      setError('Failed to update equipment status');
+    }
+  };
+
+  const revokeAccessImmediately = async (employeeId: string, terminationId: string) => {
+    try {
+      await offboardingApi.access.revokeImmediately({
+        employeeId,
+        reason: 'termination',
+        terminationId
+      });
+      
+      // Refresh checklist to show the updated System_Access item
+      await fetchOffboardingChecklist(terminationId);
+      
+      setOffboardingSuccess('Access revoked immediately for security');
+      setTimeout(() => setOffboardingSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Failed to revoke access:', err);
+      setError('Failed to revoke access');
+    }
+  };
+
+  const handleDepartmentSignOff = async (checklistId: string, department: string, status: 'approved' | 'rejected', terminationId: string) => {
+    try {
+      const userId = user?.id || 'system';
+      await offboardingApi.clearance.departmentSignOff(checklistId, userId, {
+        department,
+        status,
+        comments: status === 'approved' ? `${department} clearance approved` : `${department} clearance rejected`
+      });
+      await fetchOffboardingChecklist(terminationId);
+      setOffboardingSuccess(`${department} clearance ${status}`);
+      setTimeout(() => setOffboardingSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Failed to update department clearance:', err);
+      setError(`Failed to update ${department} clearance`);
+    }
+  };
+
+  const triggerFinalSettlement = async (terminationId: string, checklistId: string) => {
+    try {
+      const response = await offboardingApi.settlement.trigger(terminationId, {
+        triggeredBy: user?.id || 'system',
+        notes: 'All clearances complete, triggering final settlement'
+      });
+      setOffboardingSuccess(`Final settlement triggered! Leave balance: ${response.data?.leaveBalanceIncluded || 0} days`);
+      
+      // Refresh offboarding cases to reflect updated termination state
+      await fetchOffboardingCases();
+      
+      // Refresh the specific checklist
+      await fetchOffboardingChecklistForCase(terminationId);
+      
+      // Close expanded view to reset UI
+      setExpandedOffboardingCase(null);
+      
+      setTimeout(() => setOffboardingSuccess(null), 5000);
+    } catch (err: any) {
+      console.error('Failed to trigger settlement:', err);
+      const errorMsg = err.response?.data?.message || err.message || 'Failed to trigger final settlement';
+      setError(errorMsg);
+    }
+  };
+
+  const calculateChecklistProgress = (checklist: any): number => {
+    if (!checklist) return 0;
+    
+    let totalItems = 0;
+    let completedItems = 0;
+    
+    // Count equipment items
+    if (checklist.equipmentList && checklist.equipmentList.length > 0) {
+      totalItems += checklist.equipmentList.length;
+      completedItems += checklist.equipmentList.filter((item: any) => item.returned).length;
+    }
+    
+    // Count access card (always counts as 1 item)
+    totalItems += 1;
+    if (checklist.cardReturned) {
+      completedItems += 1;
+    }
+
+    // Count access revocation (always counts as 1 item)
+    totalItems += 1;
+    const accessRevoked = checklist.items?.find((item: any) => item.department === 'System_Access' && item.status === 'approved');
+    if (accessRevoked) {
+      completedItems += 1;
+    }
+    
+    return totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+  };
+
+  const refreshOffboardingData = useCallback(async () => {
+    setIsOffboardingLoading(true);
+    setError(null);
+    try {
+      await fetchOffboardingCases();
+    } catch (err: any) {
+      console.error('Failed to refresh offboarding data:', err);
+      if (err.response?.status !== 401 && err.response?.status !== 403) {
+        setError('Failed to load offboarding data. Please try again.');
+      }
+    } finally {
+      setIsOffboardingLoading(false);
+    }
+  }, [fetchOffboardingCases]);
+
   const refreshData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -435,6 +655,15 @@ export default function Recruitment() {
       setError('Please log in to view onboarding data');
     }
   }, [currentView, user, refreshOnboardingData]);
+
+  // Fetch offboarding data when view changes to offboarding
+  useEffect(() => {
+    if (currentView === 'offboarding' && user) {
+      refreshOffboardingData();
+    } else if (currentView === 'offboarding' && !user) {
+      setError('Please log in to view offboarding data');
+    }
+  }, [currentView, user, refreshOffboardingData]);
 
   // Pipeline Logic
   const columns: PipelineColumn[] = ['Applied', 'Interview', 'Offer', 'Hired', 'Rejected'];
@@ -616,10 +845,82 @@ export default function Recruitment() {
     }
   };
 
-  const handleSubmitOffboarding = () => {
-    console.log('Starting offboarding:', offboardingForm);
-    setIsOffboardingModalOpen(false);
-    setOffboardingForm({ type: 'Resignation', lastWorkingDay: '', reason: '' });
+  const handleSubmitOffboarding = async () => {
+    try {
+      setIsOffboardingLoading(true);
+      setError(null);
+      
+      console.log('Starting offboarding:', offboardingForm);
+      
+      // Validate required fields
+      if (!offboardingForm.employeeId && !user?.id) {
+        setError('Employee ID is required');
+        setIsOffboardingLoading(false);
+        return;
+      }
+      
+      if (!offboardingForm.lastWorkingDay) {
+        setError('Last working day is required');
+        setIsOffboardingLoading(false);
+        return;
+      }
+      
+      if (!offboardingForm.reason) {
+        setError('Reason is required');
+        setIsOffboardingLoading(false);
+        return;
+      }
+      
+      if (offboardingForm.type === 'Resignation') {
+        // Create resignation request
+        const payload = {
+          employeeId: offboardingForm.employeeId || user?.id || '',
+          contractId: offboardingForm.contractId || '000000000000000000000001', // Valid ObjectId format
+          requestedLastDay: new Date(offboardingForm.lastWorkingDay).toISOString(),
+          reason: offboardingForm.reason,
+        };
+        console.log('Creating resignation with payload:', payload);
+        await offboardingApi.resignation.create(payload);
+      } else {
+        // Create termination review request
+        const payload = {
+          employeeId: offboardingForm.employeeId || user?.id || '',
+          contractId: offboardingForm.contractId || '000000000000000000000001', // Valid ObjectId format
+          reason: offboardingForm.reason,
+          initiator: TerminationInitiation.HR as 'employee' | 'hr' | 'manager',
+          comments: offboardingForm.comments || undefined,
+        };
+        console.log('Creating termination with payload:', payload);
+        await offboardingApi.termination.initiateReview(payload);
+      }
+      
+      setOffboardingSuccess(`${offboardingForm.type} request submitted successfully!`);
+      setIsOffboardingModalOpen(false);
+      setOffboardingForm({ 
+        type: 'Resignation', 
+        employeeId: '', 
+        contractId: '', 
+        lastWorkingDay: '', 
+        reason: '', 
+        comments: '' 
+      });
+      
+      // Refresh offboarding data
+      await refreshOffboardingData();
+      
+      // Clear success message after 3 seconds
+      setTimeout(() => setOffboardingSuccess(null), 3000);
+    } catch (err: any) {
+      console.error('Failed to submit offboarding:', err);
+      console.error('Error details:', err.response?.data);
+      const errorMsg = err.response?.data?.message 
+        || (Array.isArray(err.response?.data?.message) ? err.response?.data?.message.join(', ') : null)
+        || err.response?.data?.error 
+        || `Failed to submit ${offboardingForm.type.toLowerCase()}. Please try again.`;
+      setError(errorMsg);
+    } finally {
+      setIsOffboardingLoading(false);
+    }
   };
 
   const handleScheduleInterview = async () => {
@@ -2356,54 +2657,357 @@ export default function Recruitment() {
 
       {currentView === 'offboarding' && (
         <div className="space-y-6">
-          <div className="flex justify-end">
+          {offboardingSuccess && (
+            <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-green-800">
+              {offboardingSuccess}
+            </div>
+          )}
+          
+          <div className="flex justify-end gap-3">
             <button
-              onClick={() => setIsOffboardingModalOpen(true)}
-              className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors"
+              onClick={() => {
+                setOffboardingForm({ ...offboardingForm, type: 'Resignation' });
+                setIsOffboardingModalOpen(true);
+              }}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors"
             >
-              Start Offboarding
+              Submit Resignation
+            </button>
+            <button
+              onClick={() => {
+                setOffboardingForm({ ...offboardingForm, type: 'Termination' });
+                setIsOffboardingModalOpen(true);
+              }}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-500 transition-colors"
+            >
+              Initiate Termination
             </button>
           </div>
 
           <Card title="Active Offboarding Cases">
             <div className="space-y-4">
-              {mockOffboardingCases.map((offboarding) => (
-                <div
-                  key={offboarding.id}
-                  className="p-4 border border-slate-200 rounded-lg"
-                >
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h4 className="text-slate-900">{offboarding.employeeName}</h4>
-                      <p className="text-slate-600">
-                        {offboarding.type} - Last Day: {offboarding.lastWorkingDay}
-                      </p>
-                    </div>
-                    <StatusBadge status={offboarding.status} />
-                  </div>
+              {isOffboardingLoading ? (
+                <div className="text-center py-8 text-slate-500">Loading offboarding cases...</div>
+              ) : offboardingCases.length === 0 ? (
+                <div className="text-center py-8 text-slate-500">No active offboarding cases</div>
+              ) : (
+                offboardingCases.map((offboarding) => {
+                  const isExpanded = expandedOffboardingCase === offboarding._id;
+                  const checklist = offboardingChecklists[offboarding._id];
+                  const progress = calculateChecklistProgress(checklist);
+                  
+                  return (
+                  <div
+                    key={offboarding._id}
+                    className="border border-slate-200 rounded-lg overflow-hidden"
+                  >
+                    <div className="p-4 bg-white">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="flex-1">
+                          <h4 className="text-slate-900 font-medium">Employee: {offboarding.employeeId}</h4>
+                          <p className="text-slate-600 text-sm">
+                            Termination - Date: {offboarding.terminationDate ? new Date(offboarding.terminationDate).toLocaleDateString() : 'Pending'}
+                          </p>
+                          <p className="text-slate-500 text-sm">Reason: {offboarding.reason}</p>
+                          {offboarding.hrComments && (
+                            <p className="text-slate-500 text-sm mt-1">HR Comments: {offboarding.hrComments}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <StatusBadge status={offboarding.status} />
+                          <button
+                            onClick={() => {
+                              if (isExpanded) {
+                                setExpandedOffboardingCase(null);
+                                setEmployeePerformanceData(null);
+                              } else {
+                                setExpandedOffboardingCase(offboarding._id);
+                                if (!offboardingChecklists[offboarding._id]) {
+                                  fetchOffboardingChecklist(offboarding._id);
+                                }
+                                // Automatically fetch performance data when expanding
+                                fetchEmployeePerformance(offboarding.employeeId);
+                              }
+                            }}
+                            className="px-3 py-1 text-sm bg-slate-100 hover:bg-slate-200 rounded transition-colors"
+                          >
+                            {isExpanded ? 'Hide Details' : 'Manage Checklist'}
+                          </button>
+                        </div>
+                      </div>
 
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="flex items-center gap-2">
-                      <div className={`w-4 h-4 rounded-full ${
-                        offboarding.assetsRecovered ? 'bg-green-500' : 'bg-slate-300'
-                      }`} />
-                      <span className="text-slate-700">Assets Recovered</span>
+                      <div className="grid grid-cols-2 gap-4 text-sm mb-3">
+                        <div>
+                          <span className="text-slate-500">Created: </span>
+                          <span className="text-slate-700">{new Date(offboarding.createdAt).toLocaleDateString()}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Contract: </span>
+                          <span className="text-slate-700 font-mono">{offboarding.contractId?.slice(-6) || 'N/A'}</span>
+                        </div>
+                      </div>
+
+                      {/* Checklist Progress Bar */}
+                      {checklist && (
+                        <div className="mt-3">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-medium text-slate-600">Checklist Progress</span>
+                            <span className={`text-xs font-semibold ${
+                              progress === 100 ? 'text-green-600' : 'text-blue-600'
+                            }`}>
+                              {progress}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-2">
+                            <div
+                              className={`h-2 rounded-full transition-all duration-300 ${
+                                progress === 100 ? 'bg-green-500' : 'bg-blue-500'
+                              }`}
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <div className={`w-4 h-4 rounded-full ${
-                        offboarding.accessRevoked ? 'bg-green-500' : 'bg-slate-300'
-                      }`} />
-                      <span className="text-slate-700">Access Revoked</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className={`w-4 h-4 rounded-full ${
-                        offboarding.exitInterviewCompleted ? 'bg-green-500' : 'bg-slate-300'
-                      }`} />
-                      <span className="text-slate-700">Exit Interview</span>
-                    </div>
+
+                    {/* Expanded Checklist and Access Management */}
+                    {isExpanded && (
+                      <div className="border-t border-slate-200 bg-slate-50 p-4 space-y-4">
+                        {/* Access Revocation Section */}
+                        <div className="bg-white p-4 rounded-lg border border-slate-200">
+                          <div className="flex items-center justify-between mb-3">
+                            <h5 className="font-semibold text-slate-900">Access Revocation</h5>
+                            {checklist?.items?.find((item: any) => item.department === 'System_Access' && item.status === 'approved') ? (
+                              <div className="flex items-center gap-2 px-3 py-1.5 bg-green-100 text-green-700 rounded text-sm">
+                                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                </svg>
+                                Access Revoked
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => revokeAccessImmediately(offboarding.employeeId, offboarding._id)}
+                                className="px-3 py-1.5 bg-red-600 text-white text-sm rounded hover:bg-red-500 transition-colors"
+                              >
+                                Revoke Access Immediately
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-sm text-slate-600">
+                            {checklist?.items?.find((item: any) => item.department === 'System_Access' && item.status === 'approved')
+                              ? "System and IT access has been revoked for this employee."
+                              : "Immediately revoke all system and account access for security purposes."}
+                          </p>
+                        </div>
+
+                        {/* Department Clearances Section */}
+                        {checklist && checklist.items && checklist.items.length > 0 && (
+                          <div className="bg-white p-4 rounded-lg border border-slate-200">
+                            <h5 className="font-semibold text-slate-900 mb-3">Department Exit Clearances</h5>
+                            <div className="space-y-2">
+                              {checklist.items.map((item: any, index: number) => (
+                                <div key={index} className="flex items-center justify-between p-3 bg-slate-50 rounded border border-slate-200">
+                                  <div className="flex items-center gap-3">
+                                    <div className={`w-3 h-3 rounded-full ${
+                                      item.status === 'approved' ? 'bg-green-500' :
+                                      item.status === 'rejected' ? 'bg-red-500' :
+                                      'bg-yellow-500'
+                                    }`} />
+                                    <div>
+                                      <div className="font-medium text-slate-900">{item.department}</div>
+                                      {item.comments && (
+                                        <div className="text-xs text-slate-500 mt-1">{item.comments}</div>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {item.status === 'pending' && (
+                                    <div className="flex gap-2">
+                                      <button
+                                        onClick={() => handleDepartmentSignOff(checklist._id, item.department, 'approved', offboarding._id)}
+                                        className="px-3 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-500"
+                                      >
+                                        Approve
+                                      </button>
+                                      <button
+                                        onClick={() => handleDepartmentSignOff(checklist._id, item.department, 'rejected', offboarding._id)}
+                                        className="px-3 py-1 bg-red-600 text-white text-xs rounded hover:bg-red-500"
+                                      >
+                                        Reject
+                                      </button>
+                                    </div>
+                                  )}
+                                  {item.status !== 'pending' && (
+                                    <span className={`text-xs font-medium ${
+                                      item.status === 'approved' ? 'text-green-600' : 'text-red-600'
+                                    }`}>
+                                      {item.status.toUpperCase()}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Checklist Section */}
+                        <div className="bg-white p-4 rounded-lg border border-slate-200">
+                          <div className="flex items-center justify-between mb-3">
+                            <h5 className="font-semibold text-slate-900">Asset Recovery Checklist</h5>
+                            {checklist && (
+                              <div className="flex items-center gap-2">
+                                <div className="text-right">
+                                  <div className={`text-lg font-bold ${
+                                    progress === 100 ? 'text-green-600' : 'text-blue-600'
+                                  }`}>
+                                    {progress}%
+                                  </div>
+                                  <div className="text-xs text-slate-500">Complete</div>
+                                </div>
+                                {progress === 100 && (
+                                  <svg className="w-6 h-6 text-green-500" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                  </svg>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          
+                          {checklist === undefined ? (
+                            <div className="text-center py-4 text-slate-500">Loading checklist...</div>
+                          ) : checklist === null ? (
+                            <div className="text-center py-4">
+                              <p className="text-slate-600 mb-3">No checklist created yet</p>
+                              <button
+                                onClick={() => createOffboardingChecklist(offboarding._id)}
+                                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-500"
+                              >
+                                Create Checklist
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-4">
+                              {/* Equipment List */}
+                              <div>
+                                <div className="flex items-center justify-between mb-2">
+                                  <h6 className="text-sm font-medium text-slate-700">IT Assets & Equipment</h6>
+                                  {checklist.equipmentList && checklist.equipmentList.length > 0 && (
+                                    <span className="text-xs text-slate-500">
+                                      {checklist.equipmentList.filter((item: any) => item.returned).length} / {checklist.equipmentList.length} returned
+                                    </span>
+                                  )}
+                                </div>
+                                {checklist.equipmentList && checklist.equipmentList.length > 0 ? (
+                                  <div className="space-y-2">
+                                    {checklist.equipmentList.map((item: any, idx: number) => (
+                                      <div key={idx} className="flex items-center justify-between p-2 bg-slate-50 rounded">
+                                        <div className="flex items-center gap-3">
+                                          <input
+                                            type="checkbox"
+                                            checked={item.returned}
+                                            onChange={(e) => markEquipmentReturned(checklist._id, item.equipmentId || item.name, offboarding._id, e.target.checked)}
+                                            className="w-4 h-4"
+                                          />
+                                          <div>
+                                            <p className="text-sm text-slate-900">{item.name}</p>
+                                            {item.equipmentId && (
+                                              <p className="text-xs text-slate-500">ID: {item.equipmentId}</p>
+                                            )}
+                                          </div>
+                                        </div>
+                                        <span className={`text-xs px-2 py-1 rounded ${
+                                          item.returned ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                                        }`}>
+                                          {item.returned ? 'Returned' : 'Pending'}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <p className="text-sm text-slate-500">No equipment added yet</p>
+                                )}
+                              </div>
+
+                              {/* Add Equipment Form */}
+                              <div className="border-t border-slate-200 pt-3">
+                                <h6 className="text-sm font-medium text-slate-700 mb-2">Add Equipment</h6>
+                                <div className="space-y-2">
+                                  <div className="flex gap-2">
+                                    <input
+                                      type="text"
+                                      value={newEquipment.name}
+                                      onChange={(e) => setNewEquipment({ ...newEquipment, name: e.target.value })}
+                                      placeholder="Equipment name (e.g., Laptop, Monitor, Keys)..."
+                                      className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded"
+                                    />
+                                    <button
+                                      onClick={() => addEquipmentToChecklist(checklist._id, offboarding._id)}
+                                      disabled={!newEquipment.name}
+                                      className="px-4 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-500 disabled:opacity-50"
+                                    >
+                                      Add
+                                    </button>
+                                  </div>
+                                  <p className="text-xs text-slate-500">Equipment ID tracking is optional and managed internally</p>
+                                </div>
+                              </div>
+
+                              {/* ID Card Section */}
+                              <div className="border-t border-slate-200 pt-3">
+                                <div className="flex items-center justify-between">
+                                  <h6 className="text-sm font-medium text-slate-700">Access Card / ID Badge</h6>
+                                  <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={checklist.cardReturned || false}
+                                      onChange={(e) => {
+                                        offboardingApi.clearance.updateAccessCardReturn(checklist._id, {
+                                          returned: e.target.checked
+                                        }).then(() => fetchOffboardingChecklist(offboarding._id));
+                                      }}
+                                      className="w-4 h-4"
+                                    />
+                                    <span className="text-sm text-slate-600">Returned</span>
+                                  </label>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Final Settlement Section */}
+                        {checklist && progress === 100 && (
+                          <div className="bg-gradient-to-r from-green-50 to-blue-50 p-4 rounded-lg border-2 border-green-200">
+                            <div className="flex items-center justify-between mb-3">
+                              <div className="flex items-center gap-2">
+                                <svg className="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 20 20">
+                                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                </svg>
+                                <h5 className="font-semibold text-slate-900">Ready for Final Settlement</h5>
+                              </div>
+                              <button
+                                onClick={() => triggerFinalSettlement(offboarding._id, checklist._id)}
+                                className="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-500 font-medium transition-colors flex items-center gap-2"
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Trigger Final Settlement
+                              </button>
+                            </div>
+                            <p className="text-sm text-slate-700 mb-2">All clearances complete. Trigger final pay calculation and benefits termination.</p>
+                            <ul className="text-xs text-slate-600 space-y-1 ml-6">
+                              <li className="list-disc">Unused leave encashment calculation</li>
+                              <li className="list-disc">Final salary processing & deductions</li>
+                              <li className="list-disc">Benefits termination notification</li>
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                  );
+                })
+              )}
             </div>
           </Card>
         </div>
@@ -2412,18 +3016,115 @@ export default function Recruitment() {
       {/* Offboarding Wizard Modal */}
       <Modal
         isOpen={isOffboardingModalOpen}
-        onClose={() => setIsOffboardingModalOpen(false)}
-        title="Offboarding Wizard"
+        onClose={() => {
+          setIsOffboardingModalOpen(false);
+          setEmployeePerformanceData(null);
+        }}
+        title={offboardingForm.type === 'Termination' ? 'Initiate Termination Review' : 'Submit Resignation'}
         size="lg"
       >
         <div className="space-y-4">
           <div>
-            <label className="block text-slate-700 mb-2">Select Employee</label>
-            <select className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-              <option value="">Choose an employee...</option>
-              <option value="emp001">Sarah Johnson - EMP001</option>
-              <option value="emp002">James Martinez - EMP002</option>
-            </select>
+            <label className="block text-slate-700 mb-2">Employee ID</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={offboardingForm.employeeId}
+                onChange={(e) => setOffboardingForm({ ...offboardingForm, employeeId: e.target.value })}
+                placeholder={user?.id ? `Your ID: ${user.id}` : 'Enter Employee ID...'}
+                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              {offboardingForm.type === 'Termination' && (
+                <button
+                  onClick={() => fetchEmployeePerformance(offboardingForm.employeeId || user?.id || '')}
+                  disabled={isLoadingPerformance || !(offboardingForm.employeeId || user?.id)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isLoadingPerformance ? 'Loading...' : 'Check Performance'}
+                </button>
+              )}
+            </div>
+            {!offboardingForm.employeeId && user?.id && (
+              <p className="text-xs text-slate-500 mt-1">Will use your ID ({user.id}) if you leave this empty</p>
+            )}
+          </div>
+
+          {/* Performance Data Display for Termination */}
+          {offboardingForm.type === 'Termination' && employeePerformanceData && (
+            <div className="p-4 border border-slate-200 rounded-lg bg-slate-50">
+              <h4 className="font-semibold text-slate-900 mb-3">Performance Review Data</h4>
+              {employeePerformanceData.hasPerformanceData ? (
+                <div className="space-y-3">
+                  {employeePerformanceData.latestAppraisal && (
+                    <div className="bg-white p-3 rounded border border-slate-200">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium text-slate-700">Latest Appraisal</span>
+                        {employeePerformanceData.latestAppraisal.publishedAt && (
+                          <span className="text-xs text-slate-500">
+                            {new Date(employeePerformanceData.latestAppraisal.publishedAt).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <span className="text-slate-500">Rating: </span>
+                          <span className={`font-semibold ${
+                            employeePerformanceData.latestAppraisal.overallRating === 'Excellent' ? 'text-green-600' :
+                            employeePerformanceData.latestAppraisal.overallRating === 'Good' ? 'text-blue-600' :
+                            employeePerformanceData.latestAppraisal.overallRating === 'Needs Improvement' ? 'text-orange-600' :
+                            'text-red-600'
+                          }`}>
+                            {employeePerformanceData.latestAppraisal.overallRating || 'N/A'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Score: </span>
+                          <span className="font-semibold text-slate-900">
+                            {employeePerformanceData.latestAppraisal.totalScore || 'N/A'}
+                          </span>
+                        </div>
+                      </div>
+                      {employeePerformanceData.latestAppraisal.managerComments && (
+                        <div className="mt-2 pt-2 border-t border-slate-200">
+                          <p className="text-xs text-slate-500 mb-1">Manager Comments:</p>
+                          <p className="text-sm text-slate-700">{employeePerformanceData.latestAppraisal.managerComments}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {employeePerformanceData.allRecords.length > 1 && (
+                    <div className="bg-white p-3 rounded border border-slate-200">
+                      <p className="text-sm font-medium text-slate-700 mb-2">Performance History</p>
+                      <div className="space-y-1">
+                        {employeePerformanceData.allRecords.slice(0, 3).map((record: any, idx: number) => (
+                          <div key={record.id} className="text-xs text-slate-600 flex justify-between">
+                            <span>{record.overallRating || 'N/A'}</span>
+                            <span>{record.publishedAt ? new Date(record.publishedAt).toLocaleDateString() : 'N/A'}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {employeePerformanceData.allRecords.length > 3 && (
+                        <p className="text-xs text-slate-500 mt-1">+{employeePerformanceData.allRecords.length - 3} more records</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">No performance data available for this employee</p>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-slate-700 mb-2">Contract ID (Optional)</label>
+            <input
+              type="text"
+              value={offboardingForm.contractId}
+              onChange={(e) => setOffboardingForm({ ...offboardingForm, contractId: e.target.value })}
+              placeholder="Enter Contract ID (24-character MongoDB ID)..."
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-xs text-slate-500 mt-1">Leave empty to use default contract</p>
           </div>
 
           <div>
@@ -2437,8 +3138,9 @@ export default function Recruitment() {
                   checked={offboardingForm.type === 'Resignation'}
                   onChange={(e) => setOffboardingForm({ ...offboardingForm, type: e.target.value as 'Resignation' })}
                   className="text-blue-600"
+                  disabled
                 />
-                <span>Resignation</span>
+                <span className="text-slate-400">Resignation</span>
               </label>
               <label className="flex items-center gap-2">
                 <input
@@ -2448,10 +3150,12 @@ export default function Recruitment() {
                   checked={offboardingForm.type === 'Termination'}
                   onChange={(e) => setOffboardingForm({ ...offboardingForm, type: e.target.value as 'Termination' })}
                   className="text-blue-600"
+                  disabled
                 />
-                <span>Termination</span>
+                <span className="text-slate-400">Termination</span>
               </label>
             </div>
+            <p className="text-xs text-slate-500 mt-1">Type is set by the button you clicked</p>
           </div>
 
           <div>
@@ -2464,16 +3168,64 @@ export default function Recruitment() {
             />
           </div>
 
-          <div>
-            <label className="block text-slate-700 mb-2">Reason/Notes</label>
-            <textarea
-              value={offboardingForm.reason}
-              onChange={(e) => setOffboardingForm({ ...offboardingForm, reason: e.target.value })}
-              rows={3}
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="Enter reason for separation..."
-            />
-          </div>
+          {offboardingForm.type === 'Termination' && (
+            <div>
+              <label className="block text-slate-700 mb-2">Termination Reason</label>
+              <select
+                value={offboardingForm.reason}
+                onChange={(e) => setOffboardingForm({ ...offboardingForm, reason: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select a reason...</option>
+                <optgroup label="Performance-Based">
+                  <option value="Consistently poor performance reviews">Consistently poor performance reviews</option>
+                  <option value="Failed to meet performance improvement plan">Failed to meet performance improvement plan</option>
+                  <option value="Below expectations despite warnings">Below expectations despite warnings</option>
+                  <option value="Repeated performance issues">Repeated performance issues</option>
+                </optgroup>
+                <optgroup label="Conduct-Based">
+                  <option value="Violation of company policies">Violation of company policies</option>
+                  <option value="Misconduct">Misconduct</option>
+                  <option value="Insubordination">Insubordination</option>
+                  <option value="Attendance issues">Attendance issues</option>
+                </optgroup>
+                <optgroup label="Business-Based">
+                  <option value="Position elimination">Position elimination</option>
+                  <option value="Restructuring">Restructuring</option>
+                  <option value="Budget constraints">Budget constraints</option>
+                </optgroup>
+                <optgroup label="Other">
+                  <option value="Other">Other (specify in comments)</option>
+                </optgroup>
+              </select>
+            </div>
+          )}
+
+          {offboardingForm.type === 'Resignation' && (
+            <div>
+              <label className="block text-slate-700 mb-2">Reason for Resignation</label>
+              <textarea
+                value={offboardingForm.reason}
+                onChange={(e) => setOffboardingForm({ ...offboardingForm, reason: e.target.value })}
+                rows={3}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter reason for resignation..."
+              />
+            </div>
+          )}
+
+          {offboardingForm.type === 'Termination' && (
+            <div>
+              <label className="block text-slate-700 mb-2">Additional Comments</label>
+              <textarea
+                value={offboardingForm.comments}
+                onChange={(e) => setOffboardingForm({ ...offboardingForm, comments: e.target.value })}
+                rows={2}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Any additional comments for the termination review..."
+              />
+            </div>
+          )}
 
           <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
             <h4 className="text-slate-900 mb-2">Offboarding Checklist</h4>
@@ -2489,14 +3241,16 @@ export default function Recruitment() {
             <button
               onClick={() => setIsOffboardingModalOpen(false)}
               className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+              disabled={isOffboardingLoading}
             >
               Cancel
             </button>
             <button
               onClick={handleSubmitOffboarding}
-              className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors"
+              disabled={isOffboardingLoading || !offboardingForm.lastWorkingDay || !offboardingForm.reason || (!offboardingForm.employeeId && !user?.id)}
+              className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Start Offboarding Process
+              {isOffboardingLoading ? 'Submitting...' : 'Start Offboarding Process'}
             </button>
           </div>
         </div>
