@@ -265,6 +265,7 @@ export class OffboardingService {
 
   /**
    * Initiate HR/Manager termination review
+   * Automatically creates clearance checklist
    */
   async initiateTerminationReview(dto: InitiateTerminationReviewDto): Promise<TerminationRequest> {
     const terminationRequest = new this.terminationRequestModel({
@@ -277,6 +278,30 @@ export class OffboardingService {
     });
 
     const saved = await terminationRequest.save();
+
+    // Automatically create clearance checklist when termination is initiated
+    try {
+      const defaultDepts = ['IT', 'Finance', 'Facilities', 'HR', 'Line_Manager', 'System_Access'];
+      const items = defaultDepts.map((dept) => ({
+        department: dept,
+        status: ApprovalStatus.PENDING,
+        comments: '',
+        updatedAt: new Date(),
+      }));
+
+      const checklist = new this.clearanceChecklistModel({
+        terminationId: saved._id,
+        items,
+        equipmentList: [],
+        cardReturned: false,
+      });
+
+      await checklist.save();
+      console.log('✅ Clearance checklist automatically created for termination:', saved._id.toString());
+    } catch (error) {
+      console.error('Failed to auto-create checklist:', error);
+      // Don't fail termination if checklist creation fails
+    }
 
     // Notify employee about termination review initiation
     await this.notificationService.sendNotification({
@@ -303,6 +328,7 @@ export class OffboardingService {
 
   /**
    * Update termination status
+   * Auto-triggers access revocation when approved
    */
   async updateTerminationStatus(terminationId: string, dto: UpdateTerminationStatusDto): Promise<TerminationRequest> {
     const termination = await this.terminationRequestModel.findById(terminationId);
@@ -316,6 +342,32 @@ export class OffboardingService {
     }
     if (dto.terminationDate && dto.status === TerminationStatus.APPROVED) {
       termination.terminationDate = dto.terminationDate;
+      
+      // Auto-schedule access revocation for termination date
+      try {
+        await this.scheduleAccessRevocation({
+          employeeId: termination.employeeId.toString(),
+          terminationId: termination._id.toString(),
+          revocationDate: dto.terminationDate,
+        });
+        
+        // Notify IT department about upcoming access revocation
+        await this.notificationService.sendNotification({
+          recipientId: 'IT_DEPARTMENT', // Could be actual IT admin ID
+          type: 'IT_PROVISIONING_REQUESTED',
+          subject: '🔒 Access Revocation Required',
+          message: `Employee ${termination.employeeId} termination approved. System access revocation scheduled for ${dto.terminationDate.toDateString()}. Please ensure all IT systems and credentials are revoked.`,
+          metadata: {
+            employeeId: termination.employeeId.toString(),
+            terminationId: termination._id.toString(),
+            revocationDate: dto.terminationDate.toISOString(),
+            reason: 'termination_approved',
+          },
+        });
+      } catch (error) {
+        console.error('Failed to auto-schedule access revocation:', error);
+        // Don't fail the entire termination approval if revocation scheduling fails
+      }
     }
 
     return termination.save();
@@ -694,6 +746,21 @@ export class OffboardingService {
 
     // Deactivate system role (blocks auth immediately)
     const systemRoleDeactivated = await this.deactivateSystemRole(dto.employeeId);
+    
+    // Notify IT department that access has been revoked
+    await this.notificationService.sendNotification({
+      recipientId: 'IT_DEPARTMENT',
+      type: 'ACCESS_REVOKED',
+      subject: '✅ System Access Revoked',
+      message: `Employee ${dto.employeeId} system access has been immediately revoked. Systems affected: ${revokedSystems.join(', ')}. Reason: ${dto.reason}.`,
+      metadata: {
+        employeeId: dto.employeeId,
+        terminationId: dto.terminationId,
+        revokedSystems,
+        reason: dto.reason,
+        revokedAt: new Date().toISOString(),
+      },
+    });
 
     // Update checklist to mark access as revoked (use items array)
     let checklistUpdated = false;
@@ -904,11 +971,20 @@ export class OffboardingService {
       console.log('🔵 Step 2: Retrieved termination, clearanceComplete:', clearanceComplete);
 
       if (!clearanceComplete) {
-        throw new BadRequestException('Cannot trigger settlement - clearance incomplete');
+        throw new BadRequestException('Cannot trigger settlement - clearance incomplete. All departments must sign off and IT access must be revoked.');
       }
-
+      
       const employeeId = termination.employeeId.toString();
       console.log('🔵 Step 3: Employee ID:', employeeId);
+      
+      // Verify IT access has been revoked
+      const systemRole = await this.employeeSystemRoleModel.findOne({
+        employeeId: new Types.ObjectId(employeeId),
+      });
+      
+      if (systemRole && systemRole.isActive) {
+        throw new BadRequestException('Cannot trigger settlement - employee system access is still active. Please revoke access before proceeding with settlement.');
+      }
 
       // Get leave balance to include in settlement notification
       const leaveBalance = await this.getLeaveBalanceForSettlement(employeeId);

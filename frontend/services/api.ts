@@ -700,7 +700,11 @@ export const offboardingApi = {
       status: 'approved' | 'rejected' | 'pending';
       comments?: string;
     }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/signoff`, data, { params: { userId } }),
-
+    
+    addEquipment: (checklistId: string, data: {
+      name: string;
+    }) => axios.post(`/recruitment/offboarding/checklist/${checklistId}/equipment`, data),
+    
     updateEquipmentReturn: (checklistId: string, data: {
       equipmentId: string;
       returned: boolean;

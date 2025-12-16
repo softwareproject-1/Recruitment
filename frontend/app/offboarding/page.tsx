@@ -79,9 +79,22 @@ function getInitiatorDisplay(initiator: TerminationInitiation): string {
   }
 }
 
+// Helper function to calculate checklist progress
+function calculateChecklistProgress(checklist: ClearanceChecklist | null): { completed: number; total: number; percentage: number } {
+  if (!checklist || !checklist.items) {
+    return { completed: 0, total: 0, percentage: 0 };
+  }
+  
+  const total = checklist.items.length;
+  const completed = checklist.items.filter(item => item.status === ApprovalStatus.APPROVED).length;
+  const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+  
+  return { completed, total, percentage };
+}
+
 export default function Offboarding() {
-  const { user, isHRManager, isHREmployee } = useAuth();
-  const isHR = isHRManager() || isHREmployee();
+  const { user, isHRManager, isHREmployee, isSystemAdmin } = useAuth();
+  const isHR = isHRManager() || isHREmployee() || isSystemAdmin();
   
   // Tab state
   const [currentTab, setCurrentTab] = useState<'dashboard' | 'terminations' | 'resignations' | 'approvals' | 'clearance' | 'exit-interview' | 'settlement'>('dashboard');
@@ -95,6 +108,7 @@ export default function Offboarding() {
   // Selected case for detail view
   const [selectedTermination, setSelectedTermination] = useState<TerminationRequest | null>(null);
   const [selectedChecklist, setSelectedChecklist] = useState<ClearanceChecklist | null>(null);
+  const [checklistsMap, setChecklistsMap] = useState<Record<string, ClearanceChecklist>>({});
   
   // Modal states
   const [isTerminationModalOpen, setIsTerminationModalOpen] = useState(false);
@@ -138,6 +152,34 @@ export default function Offboarding() {
     }
   }, []);
 
+  const fetchChecklistsForApproved = useCallback(async () => {
+    try {
+      const approvedCases = pendingTerminations.filter(t => t.status === TerminationStatus.APPROVED);
+      const checklistPromises = approvedCases.map(async (termination) => {
+        try {
+          const response = await offboardingApi.checklist.getByTermination(termination._id);
+          return { id: termination._id, checklist: response.data };
+        } catch (err: any) {
+          if (err.response?.status === 404) {
+            return { id: termination._id, checklist: null };
+          }
+          return null;
+        }
+      });
+      
+      const results = await Promise.all(checklistPromises);
+      const newChecklistsMap: Record<string, ClearanceChecklist> = {};
+      results.forEach(result => {
+        if (result && result.checklist) {
+          newChecklistsMap[result.id] = result.checklist;
+        }
+      });
+      setChecklistsMap(newChecklistsMap);
+    } catch (err) {
+      console.error('Failed to fetch checklists:', err);
+    }
+  }, [pendingTerminations]);
+
   const fetchEmployees = useCallback(async () => {
     try {
       const response = await employeeProfileApi.getAll();
@@ -169,6 +211,13 @@ export default function Offboarding() {
     refreshData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
+
+  // Fetch checklists when approved cases change
+  useEffect(() => {
+    if (currentTab === 'clearance' && pendingTerminations.length > 0) {
+      fetchChecklistsForApproved();
+    }
+  }, [currentTab, pendingTerminations.length, fetchChecklistsForApproved]);
 
   // Load checklist for a termination
   const loadChecklist = useCallback(async (terminationId: string) => {
@@ -604,30 +653,222 @@ export default function Offboarding() {
         </div>
       )}
 
-      {/* Clearance Tab (HR Only) - OFF-006/010 */}
+      {/* Clearance Tab (HR & System Admin) - OFF-006/010 */}
       {currentTab === 'clearance' && isHR && (
         <div className="space-y-6">
-          <Card title="Approved Cases Requiring Clearance">
+          {/* System Admin Info Banner */}
+          {isSystemAdmin() && (
+            <div className="p-4 bg-gradient-to-r from-purple-50 to-indigo-50 border-l-4 border-purple-600 rounded-lg">
+              <div className="flex items-start gap-3">
+                <Shield className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-purple-900">System Admin - Access Revocation Authority</p>
+                  <p className="text-sm text-purple-700 mt-1">
+                    As System Admin, you have the authority to revoke system and account access for terminated employees. 
+                    Use the <strong>"Access Revocation"</strong> button on approved cases to manage IT system access.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          {/* Pending Termination Reviews */}
+          <Card title="⏳ Pending Termination Reviews">
+            <p className="text-sm text-slate-600 mb-4">
+              Review termination requests before creating clearance checklists
+            </p>
+            {pendingTerminations.filter(t => 
+              t.status === TerminationStatus.PENDING || 
+              t.status === TerminationStatus.UNDER_REVIEW
+            ).length === 0 ? (
+              <p className="text-slate-500 text-center py-6">No pending termination reviews</p>
+            ) : (
+              <div className="space-y-3">
+                {pendingTerminations
+                  .filter(t => 
+                    t.status === TerminationStatus.PENDING || 
+                    t.status === TerminationStatus.UNDER_REVIEW
+                  )
+                  .map((termination) => (
+                    <div
+                      key={termination._id}
+                      className="p-5 border-2 border-yellow-300 rounded-xl bg-gradient-to-br from-yellow-50 to-amber-50 shadow-sm hover:shadow-md transition-all"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div>
+                          <p className="font-semibold text-slate-900 text-lg">
+                            Employee: {termination.employeeId.slice(-6).toUpperCase()}
+                          </p>
+                          <p className="text-sm text-slate-600 font-medium mt-1">{getInitiatorDisplay(termination.initiator)}</p>
+                          <p className="text-sm text-slate-600 mt-1">
+                            <span className="font-medium">Reason:</span> {termination.reason}
+                          </p>
+                        </div>
+                        <StatusBadge status={termination.status} />
+                      </div>
+                      <div className="flex gap-2 mt-3">
+                        <button
+                          onClick={async () => {
+                            try {
+                              await offboardingApi.resignation.review(termination._id, {
+                                status: TerminationStatus.APPROVED,
+                                hrComments: 'Approved for clearance processing',
+                              });
+                              setSuccessMessage('Termination approved - ready for clearance');
+                              fetchPendingTerminations();
+                              fetchChecklistsForApproved();
+                            } catch (err: any) {
+                              setError(err.response?.data?.message || 'Failed to approve');
+                            }
+                          }}
+                          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm"
+                        >
+                          Approve & Start Clearance
+                        </button>
+                        <button
+                          onClick={() => handleViewTermination(termination)}
+                          className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 text-sm"
+                        >
+                          Review Details
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Approved Cases Requiring Clearance */}
+          <Card title="✅ Approved Cases Requiring Clearance">
+            <p className="text-sm text-slate-600 mb-4">
+              Track and manage department clearances for approved terminations
+            </p>
             {pendingTerminations.filter(t => t.status === TerminationStatus.APPROVED).length === 0 ? (
               <p className="text-slate-500 text-center py-8">No approved cases pending clearance</p>
             ) : (
               <div className="space-y-4">
                 {pendingTerminations
                   .filter(t => t.status === TerminationStatus.APPROVED)
-                  .map((termination) => (
+                  .map((termination) => {
+                    const checklist = checklistsMap[termination._id];
+                    const progress = calculateChecklistProgress(checklist);
+                    
+                    return (
                     <div
                       key={termination._id}
-                      className="p-4 border border-slate-200 rounded-lg"
+                      className="p-5 border-2 border-slate-300 rounded-xl bg-white hover:shadow-xl transition-all"
                     >
                       <div className="flex items-center justify-between mb-3">
-                        <div>
+                        <div className="flex-1">
                           <p className="font-medium text-slate-900">
                             Employee: {termination.employeeId.slice(-6).toUpperCase()}
                           </p>
                           <p className="text-sm text-slate-600">{getInitiatorDisplay(termination.initiator)}</p>
+                          {termination.terminationDate && (
+                            <p className="text-xs text-slate-500">
+                              Last Day: {new Date(termination.terminationDate).toLocaleDateString()}
+                            </p>
+                          )}
                         </div>
                         <StatusBadge status="Approved" />
                       </div>
+
+                      {/* Clearance Progress Bar */}
+                      {checklist ? (
+                        <div className="mb-4">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-sm font-medium text-slate-700">
+                              Clearance Progress
+                            </span>
+                            <span className="text-sm text-slate-600">
+                              {progress.completed}/{progress.total} departments cleared
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-2.5">
+                            <div 
+                              className={`h-2.5 rounded-full transition-all ${
+                                progress.percentage === 100 
+                                  ? 'bg-green-600' 
+                                  : progress.percentage > 50 
+                                    ? 'bg-blue-600' 
+                                    : 'bg-yellow-500'
+                              }`}
+                              style={{ width: `${progress.percentage}%` }}
+                            ></div>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1">
+                            {progress.percentage === 100 
+                              ? '✓ All departments cleared' 
+                              : `${progress.percentage}% complete`}
+                          </p>
+
+                          {/* Department Exit Clearances Detail */}
+                          <div className="mt-4 border-t border-slate-200 pt-3">
+                            <p className="text-sm font-medium text-slate-700 mb-2">Department Exit Clearances:</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              {checklist.items.map((item, idx) => (
+                                <div 
+                                  key={idx}
+                                  className={`flex items-center justify-between p-2 rounded text-sm ${
+                                    item.status === ApprovalStatus.APPROVED 
+                                      ? 'bg-green-50 border border-green-200' 
+                                      : item.status === ApprovalStatus.REJECTED
+                                        ? 'bg-red-50 border border-red-200'
+                                        : 'bg-slate-50 border border-slate-200'
+                                  }`}
+                                >
+                                  <span className="font-medium">{item.department}</span>
+                                  <span className={`text-xs px-2 py-0.5 rounded ${
+                                    item.status === ApprovalStatus.APPROVED 
+                                      ? 'bg-green-100 text-green-700' 
+                                      : item.status === ApprovalStatus.REJECTED
+                                        ? 'bg-red-100 text-red-700'
+                                        : 'bg-yellow-100 text-yellow-700'
+                                  }`}>
+                                    {item.status === ApprovalStatus.APPROVED ? '✓ Cleared' : 
+                                     item.status === ApprovalStatus.REJECTED ? '✗ Issue' : 'Pending'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                            
+                            {/* IT Access Revocation Status */}
+                            <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <Shield className="w-4 h-4 text-blue-600" />
+                                  <span className="text-sm font-medium text-blue-900">
+                                    IT System Access Status
+                                  </span>
+                                </div>
+                                <span className={`text-xs px-2 py-1 rounded font-medium ${
+                                  checklist.items.find(i => i.department === 'System_Access')?.status === ApprovalStatus.APPROVED
+                                    ? 'bg-red-100 text-red-700'
+                                    : 'bg-green-100 text-green-700'
+                                }`}>
+                                  {checklist.items.find(i => i.department === 'System_Access')?.status === ApprovalStatus.APPROVED
+                                    ? '🔒 Access Revoked'
+                                    : '✓ Access Active'}
+                                </span>
+                              </div>
+                              {checklist.items.find(i => i.department === 'System_Access')?.updatedBy && (
+                                <p className="text-xs text-blue-700 mt-2">
+                                  Revoked by IT on {new Date(
+                                    checklist.items.find(i => i.department === 'System_Access')?.updatedAt || ''
+                                  ).toLocaleDateString()}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                          <p className="text-sm text-amber-800">
+                            ⚠️ Clearance checklist not yet created
+                          </p>
+                        </div>
+                      )}
+
                       <div className="flex gap-2">
                         <button
                           onClick={async () => {
@@ -640,19 +881,22 @@ export default function Offboarding() {
                           <ClipboardCheck className="w-4 h-4" />
                           Manage Clearance
                         </button>
-                        <button
-                          onClick={() => {
-                            setSelectedTermination(termination);
-                            setIsAccessModalOpen(true);
-                          }}
-                          className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
-                        >
-                          <Shield className="w-4 h-4" />
-                          Access Revocation
-                        </button>
+                        {isSystemAdmin() && (
+                          <button
+                            onClick={() => {
+                              setSelectedTermination(termination);
+                              setIsAccessModalOpen(true);
+                            }}
+                            className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white hover:bg-purple-700 ring-2 ring-purple-300 shadow-lg font-semibold rounded-lg transition-colors"
+                          >
+                            <Shield className="w-4 h-4" />
+                            🔐 Access Revocation (System Admin)
+                          </button>
+                        )}
                       </div>
                     </div>
-                  ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -955,24 +1199,29 @@ export default function Offboarding() {
           <div className="space-y-4">
             <div className="p-3 bg-slate-50 rounded-lg">
               <p className="text-sm text-slate-600">Employee ID</p>
-              <p className="font-mono">{selectedTermination.employeeId}</p>
+              <p className="font-mono font-semibold">{selectedTermination.employeeId.slice(-6).toUpperCase()}</p>
             </div>
             
             {selectedChecklist ? (
               <ClearanceChecklistView
                 checklist={selectedChecklist}
                 userId={user?.id || ''}
-                onUpdate={() => loadChecklist(selectedTermination._id)}
+                onUpdate={async () => {
+                  await loadChecklist(selectedTermination._id);
+                  await fetchChecklistsForApproved();
+                }}
                 onError={(msg) => setError(msg)}
               />
             ) : (
               <div className="text-center py-8">
-                <p className="text-slate-600 mb-4">No clearance checklist exists for this case</p>
+                <p className="text-slate-600 mb-4">Loading checklist...</p>
                 <button
-                  onClick={() => handleCreateChecklist(selectedTermination._id)}
+                  onClick={async () => {
+                    await loadChecklist(selectedTermination._id);
+                  }}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                 >
-                  Create Checklist
+                  Reload Checklist
                 </button>
               </div>
             )}

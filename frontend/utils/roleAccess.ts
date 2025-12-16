@@ -66,6 +66,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       '/performance/disputes',
       '/hr-manager',
       '/recruitment',
+      '/offboarding',
       '/time-management',
       '/leaves',
       '/payroll',

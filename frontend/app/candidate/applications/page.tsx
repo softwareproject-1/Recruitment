@@ -128,7 +128,7 @@ export default function CandidateApplications() {
     try {
       // Use the proper endpoint to fetch candidate's applications
       const response = await recruitmentApi.applications.getByCandidate(user.id);
-      setApplications(response.data);
+      setApplications(response.data as any);
       setLastUpdated(new Date());
     } catch (err: any) {
       console.error('Failed to fetch applications:', err);
@@ -140,7 +140,7 @@ export default function CandidateApplications() {
           app.candidateId?._id === user.id ||
           app.candidate?._id === user.id
         );
-        setApplications(myApps);
+        setApplications(myApps as any);
         setLastUpdated(new Date());
       } catch (fallbackErr) {
         setError('Unable to load your applications. Please try again later.');
