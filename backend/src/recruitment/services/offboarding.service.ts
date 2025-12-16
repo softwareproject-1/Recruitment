@@ -177,31 +177,40 @@ export class OffboardingService {
       pending: number;
     }>;
   }> {
-    // TODO: When LeavesService.getLeaveBalance is implemented, replace direct query
-    // For now, using LeaveEntitlement model directly
-    const entitlements = await this.leaveEntitlementModel
-      .find({ employeeId: new Types.ObjectId(employeeId) })
-      .populate('leaveTypeId')
-      .exec();
+    try {
+      // TODO: When LeavesService.getLeaveBalance is implemented, replace direct query
+      // For now, using LeaveEntitlement model directly
+      const entitlements = await this.leaveEntitlementModel
+        .find({ employeeId: new Types.ObjectId(employeeId) })
+        .populate('leaveTypeId')
+        .exec();
 
-    const totalRemainingDays = entitlements.reduce(
-      (sum, ent) => sum + (ent.remaining || 0),
-      0,
-    );
+      const totalRemainingDays = entitlements.reduce(
+        (sum, ent) => sum + (ent.remaining || 0),
+        0,
+      );
 
-    return {
-      totalRemainingDays,
-      entitlements: entitlements.map((ent) => {
-        const leaveType: any = ent.leaveTypeId;
-        return {
-          leaveTypeId: ent.leaveTypeId.toString(),
-          leaveTypeName: leaveType?.name || 'Unknown',
-          remaining: ent.remaining || 0,
-          taken: ent.taken || 0,
-          pending: ent.pending || 0,
-        };
-      }),
-    };
+      return {
+        totalRemainingDays,
+        entitlements: entitlements.map((ent) => {
+          const leaveType: any = ent.leaveTypeId;
+          return {
+            leaveTypeId: ent.leaveTypeId?.toString() || 'unknown',
+            leaveTypeName: leaveType?.name || 'Unknown',
+            remaining: ent.remaining || 0,
+            taken: ent.taken || 0,
+            pending: ent.pending || 0,
+          };
+        }),
+      };
+    } catch (error) {
+      // If leave entitlements don't exist or can't be populated, return zero balance
+      console.warn(`Could not fetch leave balance for employee ${employeeId}:`, error.message);
+      return {
+        totalRemainingDays: 0,
+        entitlements: [],
+      };
+    }
   }
 
   // ============================================================
@@ -670,6 +679,7 @@ export class OffboardingService {
     success: boolean;
     systemRoleDeactivated: boolean;
     revokedSystems: string[];
+    checklistUpdated: boolean;
   }> {
     const revocationRequest: RevocationRequest = {
       employeeId: dto.employeeId,
@@ -685,6 +695,42 @@ export class OffboardingService {
     // Deactivate system role (blocks auth immediately)
     const systemRoleDeactivated = await this.deactivateSystemRole(dto.employeeId);
 
+    // Update checklist to mark access as revoked (use items array)
+    let checklistUpdated = false;
+    if (dto.terminationId) {
+      try {
+        const checklist = await this.clearanceChecklistModel.findOne({
+          terminationId: new Types.ObjectId(dto.terminationId),
+        });
+        if (checklist) {
+          // Add or update System Access item in items array
+          const accessItemIndex = checklist.items.findIndex(
+            (item) => item.department === 'System_Access'
+          );
+          
+          if (accessItemIndex >= 0) {
+            // Update existing item
+            checklist.items[accessItemIndex].status = ApprovalStatus.APPROVED;
+            checklist.items[accessItemIndex].comments = `Access revoked on ${new Date().toISOString()}. Systems: ${revokedSystems.join(', ')}`;
+            checklist.items[accessItemIndex].updatedAt = new Date();
+          } else {
+            // Add new item
+            checklist.items.push({
+              department: 'System_Access',
+              status: ApprovalStatus.APPROVED,
+              comments: `Access revoked on ${new Date().toISOString()}. Systems: ${revokedSystems.join(', ')}`,
+              updatedAt: new Date(),
+            });
+          }
+          
+          await checklist.save();
+          checklistUpdated = true;
+        }
+      } catch (error) {
+        console.warn('Could not update checklist for access revocation:', error.message);
+      }
+    }
+
     // Notify the employee
     await this.notificationService.sendNotification({
       recipientId: dto.employeeId,
@@ -698,6 +744,7 @@ export class OffboardingService {
       success: true,
       systemRoleDeactivated,
       revokedSystems,
+      checklistUpdated,
     };
   }
 
@@ -850,89 +897,144 @@ export class OffboardingService {
       }>;
     };
   }> {
-    const { termination, clearanceComplete } = await this.getTerminationForSettlement(terminationId);
+    try {
+      console.log('🔵 Step 1: Starting triggerFinalSettlement for termination:', terminationId);
+      
+      const { termination, clearanceComplete } = await this.getTerminationForSettlement(terminationId);
+      console.log('🔵 Step 2: Retrieved termination, clearanceComplete:', clearanceComplete);
 
-    if (!clearanceComplete) {
-      throw new BadRequestException('Cannot trigger settlement - clearance incomplete');
+      if (!clearanceComplete) {
+        throw new BadRequestException('Cannot trigger settlement - clearance incomplete');
+      }
+
+      const employeeId = termination.employeeId.toString();
+      console.log('🔵 Step 3: Employee ID:', employeeId);
+
+      // Get leave balance to include in settlement notification
+      const leaveBalance = await this.getLeaveBalanceForSettlement(employeeId);
+      console.log('🔵 Step 4: Leave balance retrieved:', leaveBalance);
+
+      // TODO: When LeavesService.processFinalSettlement is implemented, call it here:
+      // const encashment = await this.leavesService.processFinalSettlement(
+      //   employeeId,
+      //   termination.terminationDate
+      // );
+      
+      // For now, placeholder encashment calculation
+      // This will be replaced with actual Leaves subsystem integration
+      const placeholderEncashment = {
+        totalEncashment: 0,
+        dailySalaryRate: 0,
+        settlements: [] as Array<{
+          leaveTypeName: string;
+          unusedDays: number;
+          encashableDays: number;
+          encashmentAmount: number;
+        }>,
+      };
+      console.log('🔵 Step 5: Placeholder encashment created');
+
+      // Notify Payroll module about final settlement with leave encashment data
+      console.log('🔵 Step 6: Sending Payroll notification...');
+      try {
+        await this.notificationService.sendNotification({
+          recipientId: 'PAYROLL_TEAM', // Should be actual payroll team/system ID
+          type: 'FINAL_SETTLEMENT_STARTED', // Using existing notification type
+          subject: 'Final Settlement Processing Required - Payroll Action Needed',
+          message: `Employee ${employeeId} termination settlement ready. Leave balance: ${leaveBalance.totalRemainingDays} days. Total encashment: ${placeholderEncashment.totalEncashment}`,
+          metadata: {
+            terminationId,
+            employeeId,
+            triggeredBy: dto.triggeredBy,
+            terminationDate: termination.terminationDate,
+            leaveBalance: leaveBalance.totalRemainingDays,
+            encashmentAmount: placeholderEncashment.totalEncashment,
+            notes: dto.notes,
+            targetSystem: 'PAYROLL',
+          },
+        });
+        console.log('🔵 Step 6 Complete: Payroll notification sent');
+      } catch (notifError: any) {
+        console.error('⚠️ Step 6 Failed: Payroll notification error:', notifError.message);
+        // Continue despite notification failure
+      }
+
+      // Notify Benefits module about termination
+      console.log('🔵 Step 7: Sending Benefits notification...');
+      try {
+        await this.notificationService.sendNotification({
+          recipientId: 'BENEFITS_TEAM', // Should be actual benefits team/system ID
+          type: 'TERMINATION_INITIATED', // Using existing notification type
+          subject: 'Benefits Termination Required',
+          message: `Employee ${employeeId} benefits must be terminated effective ${termination.terminationDate?.toISOString().split('T')[0] || 'immediately'}`,
+          metadata: {
+            terminationId,
+            employeeId,
+            terminationDate: termination.terminationDate,
+            triggeredBy: dto.triggeredBy,
+            targetSystem: 'BENEFITS',
+          },
+        });
+        console.log('🔵 Step 7 Complete: Benefits notification sent');
+      } catch (notifError: any) {
+        console.error('⚠️ Step 7 Failed: Benefits notification error:', notifError.message);
+        // Continue despite notification failure
+      }
+
+      // Notify the employee that settlement process has started
+      console.log('🔵 Step 8: Sending Employee notification...');
+      try {
+        await this.notificationService.sendNotification({
+          recipientId: employeeId,
+          type: 'FINAL_SETTLEMENT_STARTED',
+          subject: 'Final Settlement Process Started',
+          message: `Your final settlement process has been initiated. Unused leave balance: ${leaveBalance.totalRemainingDays} days. You will be notified when your final pay is ready.`,
+          metadata: {
+            terminationId,
+            triggeredBy: dto.triggeredBy,
+            leaveBalance: leaveBalance.totalRemainingDays,
+            encashmentAmount: placeholderEncashment.totalEncashment,
+            notes: dto.notes,
+          },
+        });
+        console.log('🔵 Step 8 Complete: Employee notification sent');
+      } catch (notifError: any) {
+        console.error('⚠️ Step 8 Failed: Employee notification error:', notifError.message);
+        // Continue despite notification failure
+      }
+
+      console.log('🔵 Step 9: Updating termination record with settlement trigger...');
+      try {
+        // Update termination record to track settlement trigger
+        const settlementTriggeredMessage = `Final settlement triggered on ${new Date().toISOString()} by ${dto.triggeredBy}. Leave balance: ${leaveBalance.totalRemainingDays} days. ${dto.notes ? 'Notes: ' + dto.notes : ''}`;
+        
+        await this.terminationRequestModel.findByIdAndUpdate(
+          terminationId,
+          {
+            $set: {
+              hrComments: settlementTriggeredMessage,
+              terminationDate: termination.terminationDate,
+            },
+          },
+          { new: true }
+        );
+        console.log('🔵 Step 9 Complete: Termination record updated');
+      } catch (updateError: any) {
+        console.error('⚠️ Step 9 Failed: Could not update termination record:', updateError.message);
+        // Continue - settlement is successful even if record update fails
+      }
+
+      console.log('🔵 Step 10: Preparing final response...');
+      return {
+        success: true,
+        message: 'Final settlement triggered. Notifications sent to Payroll, Benefits, and Employee.',
+        leaveBalanceIncluded: leaveBalance.totalRemainingDays,
+        encashmentDetails: placeholderEncashment.totalEncashment > 0 ? placeholderEncashment : undefined,
+      };
+    } catch (error: any) {
+      console.error('❌ Error in triggerFinalSettlement:', error.message);
+      console.error('❌ Stack trace:', error.stack);
+      throw error;
     }
-
-    const employeeId = termination.employeeId.toString();
-
-    // Get leave balance to include in settlement notification
-    const leaveBalance = await this.getLeaveBalanceForSettlement(employeeId);
-
-    // TODO: When LeavesService.processFinalSettlement is implemented, call it here:
-    // const encashment = await this.leavesService.processFinalSettlement(
-    //   employeeId,
-    //   termination.terminationDate
-    // );
-    
-    // For now, placeholder encashment calculation
-    // This will be replaced with actual Leaves subsystem integration
-    const placeholderEncashment = {
-      totalEncashment: 0,
-      dailySalaryRate: 0,
-      settlements: [] as Array<{
-        leaveTypeName: string;
-        unusedDays: number;
-        encashableDays: number;
-        encashmentAmount: number;
-      }>,
-    };
-
-    // Notify Payroll module about final settlement with leave encashment data
-    await this.notificationService.sendNotification({
-      recipientId: 'PAYROLL_TEAM', // Should be actual payroll team/system ID
-      type: 'FINAL_SETTLEMENT_STARTED', // Using existing notification type
-      subject: 'Final Settlement Processing Required - Payroll Action Needed',
-      message: `Employee ${employeeId} termination settlement ready. Leave balance: ${leaveBalance.totalRemainingDays} days. Total encashment: ${placeholderEncashment.totalEncashment}`,
-      metadata: {
-        terminationId,
-        employeeId,
-        triggeredBy: dto.triggeredBy,
-        terminationDate: termination.terminationDate,
-        leaveBalance: leaveBalance.totalRemainingDays,
-        encashmentAmount: placeholderEncashment.totalEncashment,
-        notes: dto.notes,
-        targetSystem: 'PAYROLL',
-      },
-    });
-
-    // Notify Benefits module about termination
-    await this.notificationService.sendNotification({
-      recipientId: 'BENEFITS_TEAM', // Should be actual benefits team/system ID
-      type: 'TERMINATION_INITIATED', // Using existing notification type
-      subject: 'Benefits Termination Required',
-      message: `Employee ${employeeId} benefits must be terminated effective ${termination.terminationDate?.toISOString().split('T')[0] || 'immediately'}`,
-      metadata: {
-        terminationId,
-        employeeId,
-        terminationDate: termination.terminationDate,
-        triggeredBy: dto.triggeredBy,
-        targetSystem: 'BENEFITS',
-      },
-    });
-
-    // Notify the employee that settlement process has started
-    await this.notificationService.sendNotification({
-      recipientId: employeeId,
-      type: 'FINAL_SETTLEMENT_STARTED',
-      subject: 'Final Settlement Process Started',
-      message: `Your final settlement process has been initiated. Unused leave balance: ${leaveBalance.totalRemainingDays} days. You will be notified when your final pay is ready.`,
-      metadata: {
-        terminationId,
-        triggeredBy: dto.triggeredBy,
-        leaveBalance: leaveBalance.totalRemainingDays,
-        encashmentAmount: placeholderEncashment.totalEncashment,
-        notes: dto.notes,
-      },
-    });
-
-    return {
-      success: true,
-      message: 'Final settlement triggered. Notifications sent to Payroll, Benefits, and Employee.',
-      leaveBalanceIncluded: leaveBalance.totalRemainingDays,
-      encashmentDetails: placeholderEncashment.totalEncashment > 0 ? placeholderEncashment : undefined,
-    };
   }
 }

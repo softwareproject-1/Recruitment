@@ -581,3 +581,138 @@ export const onboardingApi = {
     cancelledBy: string;
   }) => axios.delete(`/onboarding/${onboardingId}`, { data }),
 };
+// ==================== Offboarding API ====================
+export const offboardingApi = {
+  // ----- OFF-001: Termination Review -----
+  termination: {
+    initiateReview: (data: {
+      employeeId: string;
+      contractId: string;
+      reason: string;
+      initiator: 'employee' | 'hr' | 'manager';
+      comments?: string;
+      notifyUserId?: string;
+    }) => axios.post('/recruitment/offboarding/termination/review', data),
+    
+    updateStatus: (terminationId: string, data: {
+      status: 'pending' | 'under_review' | 'approved' | 'rejected';
+      comments?: string;
+      terminationDate?: string;
+    }) => axios.patch(`/recruitment/offboarding/termination/${terminationId}/status`, data),
+    
+    getPending: () =>
+      axios.get('/recruitment/offboarding/termination/pending'),
+    
+    getByEmployee: (employeeId: string) =>
+      axios.get(`/recruitment/offboarding/termination/employee/${employeeId}`),
+    
+    getById: (terminationId: string) =>
+      axios.get(`/recruitment/offboarding/termination/${terminationId}`),
+    
+    getEmployeePerformance: (employeeId: string) =>
+      axios.get(`/recruitment/offboarding/termination/employee/${employeeId}/performance`),
+  },
+
+  // ----- OFF-018/019: Resignation -----
+  resignation: {
+    create: (data: {
+      employeeId: string;
+      contractId: string;
+      reason: string;
+      requestedLastDay?: string;
+      comments?: string;
+      hrManagerId?: string;
+    }) => axios.post('/recruitment/offboarding/resignation', data),
+    
+    getMy: (employeeId: string) =>
+      axios.get('/recruitment/offboarding/resignation/my', { params: { employeeId } }),
+    
+    getStatus: (resignationId: string, employeeId: string) =>
+      axios.get(`/recruitment/offboarding/resignation/${resignationId}`, { params: { employeeId } }),
+    
+    review: (resignationId: string, data: {
+      status: 'pending' | 'under_review' | 'approved' | 'rejected';
+      hrComments?: string;
+      approvedLastDay?: string;
+    }) => axios.patch(`/recruitment/offboarding/resignation/${resignationId}/review`, data),
+  },
+
+  // ----- OFF-006: Offboarding Checklist -----
+  checklist: {
+    create: (data: {
+      terminationId: string;
+      departments?: string[];
+      hrManagerId?: string;
+    }) => axios.post('/recruitment/offboarding/checklist', data),
+    
+    addEquipment: (checklistId: string, data: {
+      equipment: Array<{ name: string; equipmentId?: string }>;
+    }) => axios.post(`/recruitment/offboarding/checklist/${checklistId}/equipment`, data),
+    
+    getByTermination: (terminationId: string) =>
+      axios.get(`/recruitment/offboarding/checklist/termination/${terminationId}`),
+  },
+
+  // ----- OFF-010: Department Clearance -----
+  clearance: {
+    departmentSignOff: (checklistId: string, userId: string, data: {
+      department: string;
+      status: 'approved' | 'rejected' | 'pending';
+      comments?: string;
+    }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/signoff`, data, { params: { userId } }),
+    
+    updateEquipmentReturn: (checklistId: string, data: {
+      equipmentId: string;
+      returned: boolean;
+      condition?: string;
+    }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/equipment`, data),
+    
+    updateAccessCardReturn: (checklistId: string, data: {
+      returned: boolean;
+    }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/access-card`, data),
+    
+    isComplete: (checklistId: string) =>
+      axios.get<{ isComplete: boolean }>(`/recruitment/offboarding/checklist/${checklistId}/complete`),
+  },
+
+  // ----- OFF-007: Access Revocation -----
+  access: {
+    scheduleRevocation: (data: {
+      employeeId: string;
+      revocationDate: string;
+      terminationId?: string;
+    }) => axios.post('/recruitment/offboarding/access/schedule-revocation', data),
+    
+    revokeImmediately: (data: {
+      employeeId: string;
+      reason: 'termination' | 'resignation' | 'no_show' | 'contract_cancelled';
+      terminationId?: string;
+    }) => axios.post('/recruitment/offboarding/access/revoke-immediate', data),
+    
+    getScheduledRevocations: () =>
+      axios.get('/recruitment/offboarding/access/scheduled-revocations'),
+  },
+
+  // ----- OFF-013: Final Settlement -----
+  settlement: {
+    getTermination: (terminationId: string) =>
+      axios.get(`/recruitment/offboarding/settlement/termination/${terminationId}`),
+    
+    getPending: () =>
+      axios.get('/recruitment/offboarding/settlement/pending'),
+    
+    getLeaveBalance: (employeeId: string) =>
+      axios.get(`/recruitment/offboarding/settlement/employee/${employeeId}/leave-balance`),
+    
+    getEmployeeContext: (employeeId: string) =>
+      axios.get(`/recruitment/offboarding/settlement/employee/${employeeId}/context`),
+    
+    getComplete: (terminationId: string) =>
+      axios.get(`/recruitment/offboarding/settlement/${terminationId}/complete`),
+    
+    trigger: (terminationId: string, data: {
+      triggeredBy: string;
+      notes?: string;
+    }) => axios.post(`/recruitment/offboarding/settlement/${terminationId}/trigger`, data),
+  },
+};
