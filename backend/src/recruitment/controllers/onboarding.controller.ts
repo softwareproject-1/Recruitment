@@ -70,7 +70,7 @@ import {
 @Controller('onboarding')
 @UseGuards(AuthenticationGuard, RolesGuard)
 export class OnboardingController {
-  constructor(private readonly onboardingService: OnboardingService) {}
+  constructor(private readonly onboardingService: OnboardingService) { }
 
   // ============================================================================
   // ONB-001: CHECKLIST TEMPLATE ENDPOINTS
@@ -748,5 +748,61 @@ export class OnboardingController {
       ...dto,
       onboardingId,
     });
+  }
+
+  // ============================================================================
+  // ONBOARDING COMPLETION - Role Transition
+  // Transition new hire from Job Candidate to active Employee
+  // ============================================================================
+
+  /**
+   * GET /onboarding/:onboardingId/can-finalize
+   * 
+   * Check if an onboarding can be finalized.
+   * Returns completion status and any pending tasks.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @returns Finalization status
+   */
+  @Get(':onboardingId/can-finalize')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE, SystemRole.SYSTEM_ADMIN)
+  async canFinalizeOnboarding(
+    @Param('onboardingId') onboardingId: string,
+  ): Promise<{
+    canFinalize: boolean;
+    completedTasks: number;
+    totalTasks: number;
+    pendingTasks: string[];
+  }> {
+    return this.onboardingService.canFinalizeOnboarding(onboardingId);
+  }
+
+  /**
+   * POST /onboarding/:onboardingId/finalize
+   * 
+   * Finalize onboarding and transition the new hire to an active employee.
+   * 
+   * This endpoint:
+   * 1. Verifies all tasks are complete
+   * 2. Updates EmployeeProfile status to Active
+   * 3. Updates role from Job Candidate to the hired position
+   * 4. Updates Candidate status to Hired
+   * 5. Sends completion notification
+   * 
+   * @param onboardingId - The onboarding ID
+   * @returns Transition result with new role
+   */
+  @Post(':onboardingId/finalize')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.JOB_CANDIDATE, SystemRole.SYSTEM_ADMIN)
+  async finalizeOnboarding(
+    @Param('onboardingId') onboardingId: string,
+  ): Promise<{
+    success: boolean;
+    employeeId: string;
+    previousRole: string;
+    newRole: string;
+    message: string;
+  }> {
+    return this.onboardingService.finalizeOnboardingCompletion(onboardingId);
   }
 }

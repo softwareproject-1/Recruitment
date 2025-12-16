@@ -30,16 +30,16 @@ import {
 
 // ==================== Auth API ====================
 export const authApi = {
-  login: (identifier: string, password: string, identifierType: 'workEmail' | 'personalEmail' | 'nationalId' = 'workEmail') => 
+  login: (identifier: string, password: string, identifierType: 'workEmail' | 'personalEmail' | 'nationalId' = 'workEmail') =>
     axios.post('/auth/login', { [identifierType]: identifier, password }),
-  
-  register: (data: any) => 
+
+  register: (data: any) =>
     axios.post('/auth/register', data),
-  
-  getProfile: () => 
+
+  getProfile: () =>
     axios.get('/auth/me'),
-  
-  logout: () => 
+
+  logout: () =>
     axios.post('/auth/logout'),
 };
 
@@ -49,16 +49,16 @@ export const recruitmentApi = {
   templates: {
     create: (data: { title: string; department: string; qualifications?: string[]; skills?: string[]; description?: string }) =>
       axios.post<JobTemplate>('/recruitment/templates', data),
-    
+
     getAll: () =>
       axios.get<JobTemplate[]>('/recruitment/templates'),
-    
+
     getById: (id: string) =>
       axios.get<JobTemplate>(`/recruitment/templates/${id}`),
-    
+
     update: (id: string, data: Partial<JobTemplate>) =>
       axios.patch<JobTemplate>(`/recruitment/templates/${id}`, data),
-    
+
     delete: (id: string) =>
       axios.delete(`/recruitment/templates/${id}`),
   },
@@ -67,7 +67,7 @@ export const recruitmentApi = {
   positions: {
     getAvailable: () =>
       axios.get('/recruitment/positions'),
-    
+
     validate: (name: string) =>
       axios.get(`/recruitment/positions/${name}/validate`),
   },
@@ -81,7 +81,7 @@ export const recruitmentApi = {
   stages: {
     getAll: () =>
       axios.get<HiringStage[]>('/recruitment/stages'),
-    
+
     getProgress: (stage: string) =>
       axios.get(`/recruitment/stages/${stage}/progress`),
   },
@@ -90,28 +90,28 @@ export const recruitmentApi = {
   jobs: {
     create: (data: { requisitionId: string; templateId?: string; openings: number; location?: string; hiringManagerId: string; expiryDate?: string }) =>
       axios.post<JobRequisition>('/recruitment/jobs', data),
-    
+
     getAll: (status?: 'draft' | 'published' | 'closed') =>
       axios.get<JobRequisition[]>('/recruitment/jobs', { params: status ? { status } : {} }),
-    
+
     getPublished: () =>
       axios.get<JobRequisition[]>('/recruitment/jobs/published'),
-    
+
     getById: (id: string) =>
       axios.get<JobRequisition>(`/recruitment/jobs/${id}`),
-    
+
     preview: (id: string) =>
       axios.get(`/recruitment/jobs/${id}/preview`),
-    
+
     publish: (id: string) =>
       axios.post<JobRequisition>(`/recruitment/jobs/${id}/publish`),
-    
+
     close: (id: string) =>
       axios.post<JobRequisition>(`/recruitment/jobs/${id}/close`),
-    
+
     delete: (id: string) =>
       axios.delete(`/recruitment/jobs/${id}`),
-    
+
     update: (id: string, data: Partial<JobRequisition>) =>
       axios.patch<JobRequisition>(`/recruitment/jobs/${id}`, data),
   },
@@ -129,7 +129,7 @@ export const recruitmentApi = {
         },
       });
     },
-    
+
     getCandidateDocuments: (candidateId: string) =>
       axios.get(`/recruitment/documents/candidate/${candidateId}`),
   },
@@ -137,43 +137,43 @@ export const recruitmentApi = {
   applications: {
     create: (data: { candidateId: string; requisitionId: string; assignedHr?: string; resumeUrl?: string }) =>
       axios.post<Application>('/recruitment/applications', data),
-    
+
     getAll: () =>
       axios.get<Application[]>('/recruitment/applications'),
-    
+
     getByRequisition: (requisitionId: string) =>
       axios.get<Application[]>('/recruitment/applications', { params: { requisitionId } }),
-    
+
     getByCandidate: (candidateId: string) =>
       axios.get<Application[]>('/recruitment/applications', { params: { candidateId } }),
-    
+
     getById: (id: string) =>
       axios.get<Application>(`/recruitment/applications/${id}`),
-    
+
     getProgress: (id: string) =>
       axios.get(`/recruitment/applications/${id}/progress`),
-    
+
     // REC-008 & REC-017: Status Tracking
     updateStatus: (id: string, data: { currentStage?: ApplicationStage; status?: ApplicationStatus; changedBy: string; notes?: string }) =>
       axios.patch<Application>(`/recruitment/applications/${id}/status`, data),
-    
+
     getHistory: (id: string) =>
       axios.get(`/recruitment/applications/${id}/history`),
-    
+
     // REC-022: Rejection
     reject: (id: string, changedBy: string, reason?: string) =>
       axios.post<Application>(`/recruitment/applications/${id}/reject`, { changedBy, reason }),
-    
+
     // REC-028: Consent
     submitConsent: (id: string, data: { dataProcessingConsent: boolean; backgroundCheckConsent: boolean; ipAddress?: string; userAgent?: string; consentText?: string }) =>
       axios.post(`/recruitment/applications/${id}/consent`, data),
-    
+
     getConsent: (id: string) =>
       axios.get(`/recruitment/applications/${id}/consent`),
-    
+
     verifyConsent: (id: string) =>
       axios.get(`/recruitment/applications/${id}/consent/verify`),
-    
+
     // Check referral status
     checkReferral: (id: string) =>
       axios.get(`/recruitment/applications/${id}/referral`),
@@ -183,35 +183,35 @@ export const recruitmentApi = {
   interviews: {
     schedule: (data: { applicationId: string; stage: ApplicationStage; scheduledDate: string; method?: InterviewMethod; panel?: string[]; videoLink?: string; calendarEventId?: string }) =>
       axios.post<Interview>('/recruitment/interviews', data),
-    
+
     getAll: () =>
       axios.get<Interview[]>('/recruitment/interviews'),
-    
+
     getByApplication: (applicationId: string) =>
       axios.get<Interview[]>('/recruitment/interviews', { params: { applicationId } }),
-    
+
     getById: (id: string) =>
       axios.get<Interview>(`/recruitment/interviews/${id}`),
-    
+
     update: (id: string, data: Partial<Interview>) =>
       axios.patch<Interview>(`/recruitment/interviews/${id}`, data),
-    
+
     cancel: (id: string) =>
       axios.post<Interview>(`/recruitment/interviews/${id}/cancel`),
-    
+
     complete: (id: string) =>
       axios.post<Interview>(`/recruitment/interviews/${id}/complete`),
-    
+
     assignPanel: (id: string, panelIds: string[]) =>
       axios.patch<Interview>(`/recruitment/interviews/${id}/panel`, { panelIds }),
-    
+
     // REC-011, REC-020: Feedback
     submitFeedback: (id: string, data: { interviewerId: string; score: number; comments?: string }) =>
       axios.post<AssessmentResult>(`/recruitment/interviews/${id}/feedback`, data),
-    
+
     getFeedback: (id: string) =>
       axios.get<AssessmentResult[]>(`/recruitment/interviews/${id}/feedback`),
-    
+
     getAverageScore: (id: string) =>
       axios.get<{ averageScore: number }>(`/recruitment/interviews/${id}/score`),
   },
@@ -220,10 +220,10 @@ export const recruitmentApi = {
   referrals: {
     create: (data: { referringEmployeeId: string; candidateId: string; role?: string; level?: string }) =>
       axios.post<Referral>('/recruitment/referrals', data),
-    
+
     getApplications: (requisitionId?: string) =>
       axios.get<Application[]>('/recruitment/referrals/applications', { params: requisitionId ? { requisitionId } : {} }),
-    
+
     getByCandidate: (candidateId: string) =>
       axios.get<Referral>(`/recruitment/candidates/${candidateId}/referral`),
   },
@@ -232,33 +232,33 @@ export const recruitmentApi = {
   offers: {
     create: (data: { applicationId: string; grossSalary: number; signingBonus?: number; benefits?: string; offerExpiry?: string; approvers: { employeeId: string; role: string }[] }) =>
       axios.post<Offer>('/recruitment/offers', data),
-    
+
     getAll: () =>
       axios.get<Offer[]>('/recruitment/offers'),
-    
+
     getById: (id: string) =>
       axios.get<Offer>(`/recruitment/offers/${id}`),
-    
+
     getByApplication: (applicationId: string) =>
       axios.get(`/recruitment/applications/${applicationId}/offer`),
-    
+
     update: (id: string, data: Partial<Offer>) =>
       axios.patch<Offer>(`/recruitment/offers/${id}`, data),
-    
+
     // Approval workflow
     approve: (id: string, data: { employeeId: string; status: 'approved' | 'rejected'; comment?: string }) =>
       axios.post<Offer>(`/recruitment/offers/${id}/approve`, data),
-    
+
     getApprovalStatus: (id: string) =>
       axios.get(`/recruitment/offers/${id}/approval-status`),
-    
+
     // REC-018: E-signed offers
     respond: (id: string, data: { response: 'accepted' | 'rejected' | 'pending'; notes?: string }) =>
       axios.post<Offer>(`/recruitment/offers/${id}/respond`, data),
-    
+
     sign: (id: string, data: { signerId: string; role: 'candidate' | 'hr' | 'manager' }) =>
       axios.post<Offer>(`/recruitment/offers/${id}/sign`, data),
-    
+
     getSignatureStatus: (id: string) =>
       axios.get(`/recruitment/offers/${id}/signature-status`),
   },
@@ -267,13 +267,13 @@ export const recruitmentApi = {
   contracts: {
     create: (offerId: string) =>
       axios.post<Contract>('/recruitment/contracts', { offerId }),
-    
+
     getAll: () =>
       axios.get<Contract[]>('/recruitment/contracts'),
-    
+
     getById: (id: string) =>
       axios.get<Contract>(`/recruitment/contracts/${id}`),
-    
+
     getByOffer: (offerId: string) =>
       axios.get(`/recruitment/offers/${offerId}/contract`),
   },
@@ -282,7 +282,7 @@ export const recruitmentApi = {
   analytics: {
     getProgress: (requisitionId: string) =>
       axios.get<RecruitmentProgress>(`/recruitment/analytics/progress/${requisitionId}`),
-    
+
     getAllProgress: () =>
       axios.get<RequisitionProgress[]>('/recruitment/analytics/progress'),
   },
@@ -290,142 +290,142 @@ export const recruitmentApi = {
 
 // ==================== Employee Profile API ====================
 export const employeeProfileApi = {
-  getAll: () => 
+  getAll: () =>
     axios.get('/employee-profile'),
-  
-  getById: (id: string) => 
+
+  getById: (id: string) =>
     axios.get(`/employee-profile/${id}`),
-  
-  create: (data: any) => 
+
+  create: (data: any) =>
     axios.post('/employee-profile', data),
-  
-  update: (id: string, data: any) => 
+
+  update: (id: string, data: any) =>
     axios.patch(`/employee-profile/${id}`, data),
-  
-  delete: (id: string) => 
+
+  delete: (id: string) =>
     axios.delete(`/employee-profile/${id}`),
 };
 
 // ==================== Time Management API ====================
 export const timeManagementApi = {
-  getShifts: () => 
+  getShifts: () =>
     axios.get('/time-management/shifts'),
-  
-  createShift: (data: any) => 
+
+  createShift: (data: any) =>
     axios.post('/time-management/shifts', data),
-  
-  getAttendance: () => 
+
+  getAttendance: () =>
     axios.get('/time-management/attendance'),
-  
-  createAttendance: (data: any) => 
+
+  createAttendance: (data: any) =>
     axios.post('/time-management/attendance', data),
-  
-  getTimeExceptions: () => 
+
+  getTimeExceptions: () =>
     axios.get('/time-management/time-exceptions'),
-  
-  createTimeException: (data: any) => 
+
+  createTimeException: (data: any) =>
     axios.post('/time-management/time-exceptions', data),
-  
-  getHolidays: () => 
+
+  getHolidays: () =>
     axios.get('/time-management/holidays'),
-  
-  createHoliday: (data: any) => 
+
+  createHoliday: (data: any) =>
     axios.post('/time-management/holidays', data),
 };
 
 // ==================== Leaves API ====================
 export const leavesApi = {
-  getAll: () => 
+  getAll: () =>
     axios.get('/leaves'),
-  
-  getById: (id: string) => 
+
+  getById: (id: string) =>
     axios.get(`/leaves/${id}`),
-  
-  create: (data: any) => 
+
+  create: (data: any) =>
     axios.post('/leaves', data),
-  
-  update: (id: string, data: any) => 
+
+  update: (id: string, data: any) =>
     axios.patch(`/leaves/${id}`, data),
-  
-  approve: (id: string) => 
+
+  approve: (id: string) =>
     axios.patch(`/leaves/${id}/approve`),
-  
-  reject: (id: string) => 
+
+  reject: (id: string) =>
     axios.patch(`/leaves/${id}/reject`),
 };
 
 // ==================== Payroll Configuration API ====================
 export const payrollConfigApi = {
-  getAll: () => 
+  getAll: () =>
     axios.get('/payroll-configuration'),
-  
-  getById: (id: string) => 
+
+  getById: (id: string) =>
     axios.get(`/payroll-configuration/${id}`),
-  
-  create: (data: any) => 
+
+  create: (data: any) =>
     axios.post('/payroll-configuration', data),
-  
-  update: (id: string, data: any) => 
+
+  update: (id: string, data: any) =>
     axios.patch(`/payroll-configuration/${id}`, data),
 };
 
 // ==================== Payroll Execution API ====================
 export const payrollExecutionApi = {
-  getAll: () => 
+  getAll: () =>
     axios.get('/payroll-execution'),
-  
-  getById: (id: string) => 
+
+  getById: (id: string) =>
     axios.get(`/payroll-execution/${id}`),
-  
-  execute: (data: any) => 
+
+  execute: (data: any) =>
     axios.post('/payroll-execution/execute', data),
 };
 
 // ==================== Payroll Tracking API ====================
 export const payrollTrackingApi = {
-  getAll: () => 
+  getAll: () =>
     axios.get('/payroll-tracking'),
-  
-  getById: (id: string) => 
+
+  getById: (id: string) =>
     axios.get(`/payroll-tracking/${id}`),
-  
-  getByEmployee: (employeeId: string) => 
+
+  getByEmployee: (employeeId: string) =>
     axios.get(`/payroll-tracking/employee/${employeeId}`),
-  
-  createClaim: (data: any) => 
+
+  createClaim: (data: any) =>
     axios.post('/payroll-tracking/claims', data),
-  
-  createDispute: (data: any) => 
+
+  createDispute: (data: any) =>
     axios.post('/payroll-tracking/disputes', data),
 };
 
 // ==================== Performance API ====================
 export const performanceApi = {
-  getAll: () => 
+  getAll: () =>
     axios.get('/performance'),
-  
-  getById: (id: string) => 
+
+  getById: (id: string) =>
     axios.get(`/performance/${id}`),
-  
-  create: (data: any) => 
+
+  create: (data: any) =>
     axios.post('/performance', data),
-  
-  update: (id: string, data: any) => 
+
+  update: (id: string, data: any) =>
     axios.patch(`/performance/${id}`, data),
 };
 
 // ==================== Organization Structure API ====================
 export const organizationApi = {
-  getDepartments: () => 
+  getDepartments: () =>
     axios.get('/organization-structure/departments'),
-  
-  getPositions: () => 
+
+  getPositions: () =>
     axios.get('/organization-structure/positions'),
-  
-  createDepartment: (data: any) => 
+
+  createDepartment: (data: any) =>
     axios.post('/organization-structure/departments', data),
-  
-  createPosition: (data: any) => 
+
+  createPosition: (data: any) =>
     axios.post('/organization-structure/positions', data),
 };
 
@@ -433,19 +433,19 @@ export const organizationApi = {
 export const onboardingApi = {
   // ----- ONB-001: Checklist Templates -----
   templates: {
-    create: (data: { 
-      name: string; 
-      departmentId?: string; 
+    create: (data: {
+      name: string;
+      departmentId?: string;
       tasks: { name: string; department: string; category?: string; daysFromStart: number; description?: string; priority?: number; requiresDocument?: boolean }[];
       isDefault?: boolean;
     }) => axios.post<ChecklistTemplate>('/onboarding/templates', data),
-    
+
     getAll: () => axios.get<ChecklistTemplate[]>('/onboarding/templates'),
-    
+
     getById: (templateId: string) => axios.get<ChecklistTemplate>(`/onboarding/templates/${templateId}`),
-    
+
     delete: (templateId: string) => axios.delete<{ deleted: boolean; templateId: string }>(`/onboarding/templates/${templateId}`),
-    
+
     applyToOnboarding: (onboardingId: string, templateId: string, startDate: string) =>
       axios.post<OnboardingTracker>(`/onboarding/tracker/${onboardingId}/apply-template`, { templateId, startDate }),
   },
@@ -453,14 +453,14 @@ export const onboardingApi = {
   // ----- ONB-002: Contract Access & Employee Profile -----
   contracts: {
     getDetails: (contractId: string) => axios.get<SignedContractDetails>(`/onboarding/contracts/${contractId}`),
-    
-    createEmployee: (contractId: string, data: { 
-      department: string; 
-      position: string; 
+
+    createEmployee: (contractId: string, data: {
+      department: string;
+      position: string;
       startDate: string;
       managerId?: string;
     }) => axios.post(`/onboarding/contracts/${contractId}/create-employee`, data),
-    
+
     uploadSigned: (contractId: string, data: {
       signatureUrl: string;
       signedAt?: string;
@@ -470,19 +470,19 @@ export const onboardingApi = {
   // ----- ONB-004: Tracker -----
   tracker: {
     getAll: () => axios.get<OnboardingTracker[]>('/onboarding/all'),
-    
+
     getByOnboardingId: (onboardingId: string) => axios.get<OnboardingTracker>(`/onboarding/tracker/${onboardingId}`),
-    
+
     getByEmployeeId: (employeeId: string) => axios.get<OnboardingTracker>(`/onboarding/tracker/employee/${employeeId}`),
-    
-    updateTaskStatus: (onboardingId: string, taskIndex: number, data: { 
-      status: OnboardingTaskStatus; 
-      notes?: string; 
+
+    updateTaskStatus: (onboardingId: string, taskIndex: number, data: {
+      status: OnboardingTaskStatus;
+      notes?: string;
     }) => axios.put<OnboardingTracker>(`/onboarding/${onboardingId}/tasks/${taskIndex}/status`, data),
-    
-    completeTask: (onboardingId: string, taskIndex: number, data: { 
-      completedBy: string; 
-      notes?: string; 
+
+    completeTask: (onboardingId: string, taskIndex: number, data: {
+      notes?: string;
+      documentId?: string;
     }) => axios.post<OnboardingTracker>(`/onboarding/${onboardingId}/tasks/${taskIndex}/complete`, data),
   },
 
@@ -490,9 +490,9 @@ export const onboardingApi = {
   reminders: {
     sendTaskReminder: (onboardingId: string, taskIndex: number) =>
       axios.post<{ sent: boolean; message: string }>(`/onboarding/${onboardingId}/tasks/${taskIndex}/remind`),
-    
+
     getOverdueTasks: () => axios.get<OverdueTask[]>('/onboarding/overdue-tasks'),
-    
+
     sendBulkReminders: () => axios.post<{ remindersSent: number; tasksReminded: { onboardingId: string; taskIndex: number; taskName: string }[] }>('/onboarding/reminders/send-bulk'),
   },
 
@@ -504,13 +504,13 @@ export const onboardingApi = {
       filePath: string;
       documentName: string;
     }) => axios.post<ComplianceDocument>('/onboarding/documents/upload', data),
-    
+
     verify: (documentId: string, data: {
       verified: boolean;
       verifiedBy: string;
       rejectionReason?: string;
     }) => axios.post<ComplianceDocument>(`/onboarding/documents/${documentId}/verify`, data),
-    
+
     getComplianceStatus: (onboardingId: string) => axios.get<ComplianceStatus>(`/onboarding/compliance/${onboardingId}`),
   },
 
@@ -521,7 +521,7 @@ export const onboardingApi = {
       requestedBy: string;
       priority?: 'low' | 'normal' | 'high';
     }) => axios.post(`/onboarding/${onboardingId}/provision-access`, data),
-    
+
     getStatus: (onboardingId: string) => axios.get<SystemProvisioning>(`/onboarding/${onboardingId}/provisioning-status`),
   },
 
@@ -533,20 +533,20 @@ export const onboardingApi = {
       notes?: string;
       requestedBy: string;
     }) => axios.post(`/onboarding/${onboardingId}/reserve-equipment`, data),
-    
+
     reserveDesk: (onboardingId: string, data: {
       building?: string;
       floor?: string;
       preferredLocation?: string;
       requestedBy: string;
     }) => axios.post(`/onboarding/${onboardingId}/reserve-desk`, data),
-    
+
     reserveAccessCard: (onboardingId: string, data: {
       accessLevel: string;
       areas?: string[];
       requestedBy: string;
     }) => axios.post(`/onboarding/${onboardingId}/reserve-access-card`, data),
-    
+
     getAll: (onboardingId: string) => axios.get<AllReservations>(`/onboarding/${onboardingId}/reservations`),
   },
 
@@ -556,7 +556,7 @@ export const onboardingApi = {
       scheduledDate: string;
       systems: string[];
     }) => axios.post<{ scheduled: boolean; scheduledFor: string; systems: string[]; taskId: string }>(`/onboarding/${onboardingId}/schedule-provisioning`, data),
-    
+
     scheduleRevocation: (data: {
       employeeId: string;
       scheduledDate: string;
@@ -602,6 +602,24 @@ export const onboardingApi = {
     reason: string;
     cancelledBy: string;
   }) => axios.delete(`/onboarding/${onboardingId}`, { data }),
+
+  // ----- Onboarding Completion / Finalization -----
+  finalization: {
+    canFinalize: (onboardingId: string) => axios.get<{
+      canFinalize: boolean;
+      completedTasks: number;
+      totalTasks: number;
+      pendingTasks: string[];
+    }>(`/onboarding/${onboardingId}/can-finalize`),
+
+    finalize: (onboardingId: string) => axios.post<{
+      success: boolean;
+      employeeId: string;
+      previousRole: string;
+      newRole: string;
+      message: string;
+    }>(`/onboarding/${onboardingId}/finalize`),
+  },
 };
 // ==================== Offboarding API ====================
 export const offboardingApi = {
@@ -615,22 +633,22 @@ export const offboardingApi = {
       comments?: string;
       notifyUserId?: string;
     }) => axios.post('/recruitment/offboarding/termination/review', data),
-    
+
     updateStatus: (terminationId: string, data: {
       status: 'pending' | 'under_review' | 'approved' | 'rejected';
       comments?: string;
       terminationDate?: string;
     }) => axios.patch(`/recruitment/offboarding/termination/${terminationId}/status`, data),
-    
+
     getPending: () =>
       axios.get('/recruitment/offboarding/termination/pending'),
-    
+
     getByEmployee: (employeeId: string) =>
       axios.get(`/recruitment/offboarding/termination/employee/${employeeId}`),
-    
+
     getById: (terminationId: string) =>
       axios.get(`/recruitment/offboarding/termination/${terminationId}`),
-    
+
     getEmployeePerformance: (employeeId: string) =>
       axios.get(`/recruitment/offboarding/termination/employee/${employeeId}/performance`),
   },
@@ -645,13 +663,13 @@ export const offboardingApi = {
       comments?: string;
       hrManagerId?: string;
     }) => axios.post('/recruitment/offboarding/resignation', data),
-    
+
     getMy: (employeeId: string) =>
       axios.get('/recruitment/offboarding/resignation/my', { params: { employeeId } }),
-    
+
     getStatus: (resignationId: string, employeeId: string) =>
       axios.get(`/recruitment/offboarding/resignation/${resignationId}`, { params: { employeeId } }),
-    
+
     review: (resignationId: string, data: {
       status: 'pending' | 'under_review' | 'approved' | 'rejected';
       hrComments?: string;
@@ -666,11 +684,11 @@ export const offboardingApi = {
       departments?: string[];
       hrManagerId?: string;
     }) => axios.post('/recruitment/offboarding/checklist', data),
-    
+
     addEquipment: (checklistId: string, data: {
       equipment: Array<{ name: string; equipmentId?: string }>;
     }) => axios.post(`/recruitment/offboarding/checklist/${checklistId}/equipment`, data),
-    
+
     getByTermination: (terminationId: string) =>
       axios.get(`/recruitment/offboarding/checklist/termination/${terminationId}`),
   },
@@ -682,17 +700,17 @@ export const offboardingApi = {
       status: 'approved' | 'rejected' | 'pending';
       comments?: string;
     }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/signoff`, data, { params: { userId } }),
-    
+
     updateEquipmentReturn: (checklistId: string, data: {
       equipmentId: string;
       returned: boolean;
       condition?: string;
     }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/equipment`, data),
-    
+
     updateAccessCardReturn: (checklistId: string, data: {
       returned: boolean;
     }) => axios.patch(`/recruitment/offboarding/checklist/${checklistId}/access-card`, data),
-    
+
     isComplete: (checklistId: string) =>
       axios.get<{ isComplete: boolean }>(`/recruitment/offboarding/checklist/${checklistId}/complete`),
   },
@@ -704,13 +722,13 @@ export const offboardingApi = {
       revocationDate: string;
       terminationId?: string;
     }) => axios.post('/recruitment/offboarding/access/schedule-revocation', data),
-    
+
     revokeImmediately: (data: {
       employeeId: string;
       reason: 'termination' | 'resignation' | 'no_show' | 'contract_cancelled';
       terminationId?: string;
     }) => axios.post('/recruitment/offboarding/access/revoke-immediate', data),
-    
+
     getScheduledRevocations: () =>
       axios.get('/recruitment/offboarding/access/scheduled-revocations'),
   },
@@ -719,19 +737,19 @@ export const offboardingApi = {
   settlement: {
     getTermination: (terminationId: string) =>
       axios.get(`/recruitment/offboarding/settlement/termination/${terminationId}`),
-    
+
     getPending: () =>
       axios.get('/recruitment/offboarding/settlement/pending'),
-    
+
     getLeaveBalance: (employeeId: string) =>
       axios.get(`/recruitment/offboarding/settlement/employee/${employeeId}/leave-balance`),
-    
+
     getEmployeeContext: (employeeId: string) =>
       axios.get(`/recruitment/offboarding/settlement/employee/${employeeId}/context`),
-    
+
     getComplete: (terminationId: string) =>
       axios.get(`/recruitment/offboarding/settlement/${terminationId}/complete`),
-    
+
     trigger: (terminationId: string, data: {
       triggeredBy: string;
       notes?: string;

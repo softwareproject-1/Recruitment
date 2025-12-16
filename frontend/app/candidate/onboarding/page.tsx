@@ -5,12 +5,12 @@ import { useAuth } from '../../../context/AuthContext';
 import RouteGuard from '../../../components/RouteGuard';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { onboardingApi } from '../../../services/api';
-import { 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  Upload, 
-  Bell, 
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Upload,
+  Bell,
   FileText,
   RefreshCw,
   ChevronDown,
@@ -22,6 +22,8 @@ import {
   CheckSquare,
   Square,
   XCircle,
+  Award,
+  ArrowRight,
 } from 'lucide-react';
 
 interface OnboardingTask {
@@ -35,7 +37,8 @@ interface OnboardingTask {
 }
 
 interface OnboardingTracker {
-  _id?: string;
+  onboardingId?: string;  // Backend returns this, not _id
+  _id?: string;           // Keep for backward compatibility
   employeeId?: string;
   contractId?: string;
   tasks?: OnboardingTask[];
@@ -68,19 +71,25 @@ export default function CandidateOnboardingPage() {
   const [uploadingTask, setUploadingTask] = useState<number | null>(null);
   const [uploadUrl, setUploadUrl] = useState('');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [finalizing, setFinalizing] = useState(false);
+  const [finalizationResult, setFinalizationResult] = useState<{
+    success: boolean;
+    newRole: string;
+    message: string;
+  } | null>(null);
 
   // Fetch onboarding data for the current user
   const fetchOnboardingData = useCallback(async () => {
     if (!user?.id) return;
-    
+
     setLoading(true);
     setError(null);
-    
+
     try {
       // Get onboarding tracker by employee ID
       const trackerResponse = await onboardingApi.tracker.getByEmployeeId(user.id);
       setOnboarding(trackerResponse.data);
-      
+
       // Get notifications for this user
       try {
         const notificationsResponse = await onboardingApi.notifications.getForRecipient(user.id);
@@ -117,47 +126,63 @@ export default function CandidateOnboardingPage() {
 
   // Mark task as complete
   const handleCompleteTask = async (taskIndex: number) => {
-    if (!onboarding?._id || !user?.id) return;
-    
+    const id = onboarding?.onboardingId || onboarding?._id;
+    console.log('[DEBUG] handleCompleteTask called', { onboardingId: id, taskIndex, userId: user?.id });
+    if (!id || !user?.id) {
+      console.log('[DEBUG] handleCompleteTask - missing onboarding or user');
+      return;
+    }
+
     try {
-      await onboardingApi.tracker.completeTask(onboarding._id, taskIndex, {
-        completedBy: user.id,
-        notes: 'Completed by candidate',
+      console.log('[DEBUG] Calling completeTask API...');
+      const result = await onboardingApi.tracker.completeTask(id, taskIndex, {
+        notes: `Completed by candidate`,
       });
+      console.log('[DEBUG] completeTask API success:', result);
       setSuccessMessage('Task marked as complete!');
       setTimeout(() => setSuccessMessage(null), 3000);
       fetchOnboardingData();
     } catch (err: any) {
-      console.error('Failed to complete task:', err);
+      console.error('[DEBUG] completeTask API failed:', err);
       setError(err.response?.data?.message || 'Failed to complete task');
     }
   };
 
   // Upload document for a task
   const handleUploadDocument = async (taskIndex: number) => {
-    if (!onboarding?._id || !uploadUrl.trim()) return;
-    
+    const id = onboarding?.onboardingId || onboarding?._id;
+    console.log('[DEBUG] handleUploadDocument called', { onboardingId: id, uploadUrl, taskIndex });
+    if (!id || !uploadUrl.trim()) {
+      console.log('[DEBUG] handleUploadDocument - validation failed', { hasId: !!id, urlTrimmed: uploadUrl.trim() });
+      setError('Please enter a valid document URL');
+      return;
+    }
+
     try {
-      await onboardingApi.documents.upload({
-        onboardingId: onboarding._id,
-        documentType: 'COMPLIANCE',
+      console.log('[DEBUG] Calling documents.upload API...');
+      // Upload the document
+      const uploadResult = await onboardingApi.documents.upload({
+        onboardingId: id,
+        documentType: 'OTHER',
         filePath: uploadUrl,
         documentName: `Document for task ${taskIndex + 1}`,
       });
-      
+      console.log('[DEBUG] documents.upload success:', uploadResult);
+
+      console.log('[DEBUG] Calling completeTask API...');
       // Also mark the task as complete
-      await onboardingApi.tracker.completeTask(onboarding._id, taskIndex, {
-        completedBy: user?.id || 'candidate',
+      await onboardingApi.tracker.completeTask(id, taskIndex, {
         notes: `Document uploaded: ${uploadUrl}`,
       });
-      
-      setSuccessMessage('Document uploaded successfully!');
+      console.log('[DEBUG] completeTask success');
+
+      setSuccessMessage('Document uploaded and task completed!');
       setUploadUrl('');
       setUploadingTask(null);
       setTimeout(() => setSuccessMessage(null), 3000);
       fetchOnboardingData();
     } catch (err: any) {
-      console.error('Failed to upload document:', err);
+      console.error('[DEBUG] Upload/complete failed:', err);
       setError(err.response?.data?.message || 'Failed to upload document');
     }
   };
@@ -172,6 +197,32 @@ export default function CandidateOnboardingPage() {
       total,
       percentage: total > 0 ? Math.round((completed / total) * 100) : 0,
     };
+  };
+
+  // Finalize onboarding - transition to employee
+  const handleFinalizeOnboarding = async () => {
+    const id = onboarding?.onboardingId || onboarding?._id;
+    if (!id) return;
+
+    setFinalizing(true);
+    setError(null);
+
+    try {
+      const response = await onboardingApi.finalization.finalize(id);
+      setFinalizationResult({
+        success: response.data.success,
+        newRole: response.data.newRole,
+        message: response.data.message,
+      });
+      setSuccessMessage('🎉 Congratulations! Your onboarding is complete!');
+      // Refresh the data
+      await fetchOnboardingData();
+    } catch (err: any) {
+      console.error('Failed to finalize onboarding:', err);
+      setError(err.response?.data?.message || 'Failed to complete onboarding. Please try again.');
+    } finally {
+      setFinalizing(false);
+    }
   };
 
   // Group tasks by department
@@ -268,17 +319,17 @@ export default function CandidateOnboardingPage() {
                 <h2 className="font-semibold text-slate-900">Onboarding Progress</h2>
                 <StatusBadge status={onboarding.completed ? 'Completed' : 'In Progress'} />
               </div>
-              
+
               <div className="flex items-center gap-4 mb-4">
                 <div className="flex-1 bg-slate-100 rounded-full h-4 overflow-hidden">
-                  <div 
+                  <div
                     className="bg-green-500 h-full transition-all duration-500"
                     style={{ width: `${progress.percentage}%` }}
                   />
                 </div>
                 <span className="text-lg font-bold text-slate-900">{progress.percentage}%</span>
               </div>
-              
+
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div className="p-3 bg-green-50 rounded-lg">
                   <p className="text-2xl font-bold text-green-600">{progress.completed}</p>
@@ -295,6 +346,49 @@ export default function CandidateOnboardingPage() {
                   <p className="text-sm text-blue-700">Total Tasks</p>
                 </div>
               </div>
+
+              {/* Finalize Button - Show when all tasks complete and not yet finalized */}
+              {progress.percentage === 100 && !finalizationResult && (
+                <div className="mt-6 pt-6 border-t border-slate-200">
+                  <div className="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-lg p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
+                        <Award className="w-6 h-6 text-green-600" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-green-800">All Tasks Complete!</h3>
+                        <p className="text-sm text-green-600">You've completed all onboarding tasks. Click below to finalize your onboarding.</p>
+                      </div>
+                      <button
+                        onClick={handleFinalizeOnboarding}
+                        disabled={finalizing}
+                        className="flex items-center gap-2 px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {finalizing ? (
+                          <><RefreshCw className="w-4 h-4 animate-spin" /> Processing...</>
+                        ) : (
+                          <>Complete Onboarding <ArrowRight className="w-4 h-4" /></>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Finalization Success */}
+              {finalizationResult?.success && (
+                <div className="mt-6 pt-6 border-t border-slate-200">
+                  <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-lg p-6 text-center">
+                    <div className="w-16 h-16 rounded-full bg-purple-100 flex items-center justify-center mx-auto mb-4">
+                      <Award className="w-8 h-8 text-purple-600" />
+                    </div>
+                    <h3 className="text-xl font-bold text-purple-800 mb-2">Welcome to the Team!</h3>
+                    <p className="text-purple-600 mb-4">{finalizationResult.message}</p>
+                    <p className="text-sm text-purple-500">Your new role: <span className="font-semibold">{finalizationResult.newRole}</span></p>
+                    <p className="text-xs text-slate-500 mt-4">You will be redirected to the employee dashboard shortly, or <a href="/" className="text-purple-600 underline hover:text-purple-800">click here</a> to continue.</p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Notifications Section (ONB-005) */}
@@ -318,22 +412,21 @@ export default function CandidateOnboardingPage() {
                   <ChevronDown className="w-5 h-5 text-slate-400" />
                 )}
               </button>
-              
+
               {expandedSections.notifications && (
                 <div className="p-4">
                   {notifications.length > 0 ? (
                     <div className="space-y-3">
                       {notifications.map((notif, idx) => (
-                        <div 
+                        <div
                           key={notif.notificationId || idx}
                           className="p-4 bg-slate-50 rounded-lg border border-slate-100"
                         >
                           <div className="flex items-start gap-3">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                              notif.type === 'TASK_REMINDER' ? 'bg-amber-100' :
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${notif.type === 'TASK_REMINDER' ? 'bg-amber-100' :
                               notif.type === 'DOCUMENT_REQUIRED' ? 'bg-red-100' :
-                              'bg-blue-100'
-                            }`}>
+                                'bg-blue-100'
+                              }`}>
                               {notif.type === 'TASK_REMINDER' ? (
                                 <Clock className="w-4 h-4 text-amber-600" />
                               ) : notif.type === 'DOCUMENT_REQUIRED' ? (
@@ -387,7 +480,7 @@ export default function CandidateOnboardingPage() {
                   <ChevronDown className="w-5 h-5 text-slate-400" />
                 )}
               </button>
-              
+
               {expandedSections.tasks && (
                 <div className="p-4">
                   {Object.entries(groupedTasks).map(([department, tasks]) => (
@@ -399,59 +492,56 @@ export default function CandidateOnboardingPage() {
                           ({tasks.filter(t => t.status === 'completed').length}/{tasks.length})
                         </span>
                       </div>
-                      
+
                       <div className="space-y-2 pl-6">
                         {tasks.map((task) => (
-                          <div 
+                          <div
                             key={task._id || task.index}
-                            className={`p-3 rounded-lg border ${
-                              task.status === 'completed' ? 'bg-green-50 border-green-100' :
+                            className={`p-3 rounded-lg border ${task.status === 'completed' ? 'bg-green-50 border-green-100' :
                               task.status === 'cancelled' ? 'bg-slate-50 border-slate-100 opacity-60' :
-                              isOverdue(task.deadline) ? 'bg-red-50 border-red-100' :
-                              'bg-white border-slate-200'
-                            }`}
+                                isOverdue(task.deadline) ? 'bg-red-50 border-red-100' :
+                                  'bg-white border-slate-200'
+                              }`}
                           >
                             <div className="flex items-start gap-3">
                               {getTaskStatusIcon(task.status)}
                               <div className="flex-1">
-                                <p className={`font-medium ${
-                                  task.status === 'completed' ? 'text-green-700 line-through' :
+                                <p className={`font-medium ${task.status === 'completed' ? 'text-green-700 line-through' :
                                   task.status === 'cancelled' ? 'text-slate-400 line-through' :
-                                  'text-slate-900'
-                                }`}>
+                                    'text-slate-900'
+                                  }`}>
                                   {task.name}
                                 </p>
-                                
+
                                 {task.deadline && task.status !== 'completed' && task.status !== 'cancelled' && (
-                                  <div className={`flex items-center gap-1 text-xs mt-1 ${
-                                    isOverdue(task.deadline) ? 'text-red-600' : 'text-slate-500'
-                                  }`}>
+                                  <div className={`flex items-center gap-1 text-xs mt-1 ${isOverdue(task.deadline) ? 'text-red-600' : 'text-slate-500'
+                                    }`}>
                                     <Calendar className="w-3 h-3" />
                                     Due: {new Date(task.deadline).toLocaleDateString()}
                                     {isOverdue(task.deadline) && <span className="font-medium"> (Overdue)</span>}
                                   </div>
                                 )}
-                                
+
                                 {task.notes && (
                                   <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
                                     <Info className="w-3 h-3" />
                                     {task.notes}
                                   </p>
                                 )}
-                                
+
                                 {task.completedAt && (
                                   <p className="text-xs text-green-600 mt-1">
                                     Completed on {new Date(task.completedAt).toLocaleDateString()}
                                   </p>
                                 )}
                               </div>
-                              
+
                               {/* Action buttons for pending tasks */}
                               {task.status === 'pending' && (
                                 <div className="flex gap-2">
-                                  {task.notes?.toLowerCase().includes('upload') || 
-                                   task.notes?.toLowerCase().includes('document') ||
-                                   task.name.toLowerCase().includes('upload') ? (
+                                  {task.notes?.toLowerCase().includes('upload') ||
+                                    task.notes?.toLowerCase().includes('document') ||
+                                    task.name.toLowerCase().includes('upload') ? (
                                     <>
                                       {uploadingTask === task.index ? (
                                         <div className="flex gap-2">
@@ -525,7 +615,7 @@ export default function CandidateOnboardingPage() {
                   <ChevronDown className="w-5 h-5 text-slate-400" />
                 )}
               </button>
-              
+
               {expandedSections.documents && (
                 <div className="p-4">
                   <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 mb-4">
@@ -545,7 +635,7 @@ export default function CandidateOnboardingPage() {
                       </div>
                     </div>
                   </div>
-                  
+
                   <div className="text-center py-4">
                     <p className="text-sm text-slate-500">
                       To upload documents, click the "Upload" button on the relevant task above
@@ -577,7 +667,7 @@ export default function CandidateOnboardingPage() {
             </div>
             <h2 className="text-lg font-semibold text-slate-900 mb-2">No Onboarding Record Found</h2>
             <p className="text-slate-500 max-w-md mx-auto">
-              It looks like your onboarding hasn't been set up yet. 
+              It looks like your onboarding hasn't been set up yet.
               If you've recently been hired, please contact HR to get started.
             </p>
           </div>

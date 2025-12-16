@@ -33,7 +33,7 @@ import { Candidate, CandidateDocument } from '../../employee-profile/models/cand
 import { EmployeeProfile, EmployeeProfileDocument } from '../../employee-profile/models/employee-profile.schema';
 import { BonusStatus } from '../../payroll-execution/enums/payroll-execution-enum';
 import { ConfigStatus } from '../../payroll-configuration/enums/payroll-configuration-enums';
-import { SystemRole, EmployeeStatus, ContractType } from '../../employee-profile/enums/employee-profile.enums';
+import { SystemRole, EmployeeStatus, ContractType, CandidateStatus } from '../../employee-profile/enums/employee-profile.enums';
 
 // Enums
 import { OnboardingTaskStatus } from '../enums/onboarding-task-status.enum';
@@ -104,16 +104,16 @@ export class OnboardingService {
   constructor(
     @InjectModel(Onboarding.name)
     private readonly onboardingModel: Model<OnboardingDocument>,
-    
+
     @InjectModel(Contract.name)
     private readonly contractModel: Model<ContractDocument>,
-    
+
     @InjectModel(Offer.name)
     private readonly offerModel: Model<OfferDocument>,
-    
+
     @InjectModel(RecruitmentDocument.name)
     private readonly documentModel: Model<DocumentDocument>,
-    
+
     @InjectModel(Application.name)
     private readonly applicationModel: Model<ApplicationDocument>,
 
@@ -134,11 +134,11 @@ export class OnboardingService {
 
     @InjectModel(EmployeeProfile.name)
     private readonly employeeProfileModel: Model<EmployeeProfileDocument>,
-    
+
     private readonly notificationService: NotificationService,
     private readonly employeeProfileService: EmployeeProfileService,
     private readonly itProvisioningService: ITProvisioningService,
-  ) {}
+  ) { }
 
   // ============================================================================
   // ONBOARDING CREATION (Called from RecruitmentService when contract is created)
@@ -422,7 +422,7 @@ export class OnboardingService {
 
     // Generate employee number
     const employeeNumber = `EMP-${Date.now()}`;
-    
+
     // Generate work email
     const workEmail = `${candidate.firstName.toLowerCase()}.${candidate.lastName.toLowerCase()}@company.com`;
 
@@ -1171,8 +1171,8 @@ export class OnboardingService {
 
     const equipment = equipmentDocs.map((d) => this.mapToReservationDto(d, this.EQUIPMENT_PREFIX));
     const desk = deskDocs.length > 0 ? this.mapToReservationDto(deskDocs[0], this.DESK_PREFIX) : undefined;
-    const accessCard = accessCardDocs.length > 0 
-      ? this.mapToReservationDto(accessCardDocs[0], this.ACCESSCARD_PREFIX) 
+    const accessCard = accessCardDocs.length > 0
+      ? this.mapToReservationDto(accessCardDocs[0], this.ACCESSCARD_PREFIX)
       : undefined;
 
     const allReady = equipment.every((e) => e.status === 'ready' || e.status === 'assigned') &&
@@ -1377,7 +1377,7 @@ export class OnboardingService {
     const existingPayrollTask = onboarding.tasks.find(
       (t) => t.name === 'Payroll account setup' && t.status === OnboardingTaskStatus.COMPLETED,
     );
-    
+
     if (existingPayrollTask) {
       return {
         success: true,
@@ -1494,7 +1494,7 @@ export class OnboardingService {
     // Use validated config ID if provided, otherwise create a placeholder reference
     const signingBonusRecord = await this.employeeSigningBonusModel.create({
       employeeId: onboarding.employeeId,
-      signingBonusId: signingBonusConfig 
+      signingBonusId: signingBonusConfig
         ? signingBonusConfig._id
         : new Types.ObjectId(), // Placeholder if no config reference
       givenAmount: bonusAmount,
@@ -1635,6 +1635,164 @@ export class OnboardingService {
       readyAt: data.readyAt ? new Date(data.readyAt) : undefined,
       assignedAt: data.assignedAt ? new Date(data.assignedAt) : undefined,
       notes: data.notes,
+    };
+  }
+
+  // ============================================================================
+  // ONBOARDING COMPLETION - Role Transition
+  // When all tasks are completed, transition from Job Candidate to Employee
+  // ============================================================================
+
+  /**
+   * Finalize onboarding completion and transition the new hire to an active employee
+   * 
+   * This method:
+   * 1. Verifies all onboarding tasks are completed
+   * 2. Updates EmployeeProfile status from Onboarding → Active
+   * 3. Updates EmployeeSystemRole from Job Candidate → hired role (from contract)
+   * 4. Updates Candidate status to Hired
+   * 5. Sends completion notification
+   */
+  async finalizeOnboardingCompletion(onboardingId: string): Promise<{
+    success: boolean;
+    employeeId: string;
+    previousRole: string;
+    newRole: string;
+    message: string;
+  }> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
+
+    // Verify all tasks are completed
+    const allCompleted = onboarding.tasks.every(
+      (t) => t.status === OnboardingTaskStatus.COMPLETED,
+    );
+    if (!allCompleted) {
+      throw new BadRequestException('Not all onboarding tasks are completed. Cannot finalize.');
+    }
+
+    // Get the contract to find the hired role (optional - may not exist for test data)
+    let newRole: SystemRole = SystemRole.DEPARTMENT_EMPLOYEE;
+    let candidateId: string | undefined;
+
+    if (onboarding.contractId) {
+      const contract = await this.contractModel.findById(onboarding.contractId).exec();
+      if (contract && contract.offerId) {
+        // Get the offer to find candidate info and role
+        const offer = await this.offerModel.findById(contract.offerId).exec();
+        if (offer) {
+          candidateId = offer.candidateId?.toString();
+          // Determine the new role from the contract/offer
+          if (offer.role) {
+            // Try to match the role string to a SystemRole enum value
+            const roleMatch = Object.values(SystemRole).find(
+              (r) => r.toLowerCase() === offer.role?.toLowerCase()
+            );
+            if (roleMatch) {
+              newRole = roleMatch;
+            }
+          }
+        }
+      }
+    }
+    console.log(`[ONBOARDING] Using role: ${newRole} for employee transition`);
+
+    const employeeId = onboarding.employeeId.toString();
+
+    // 1. Update Employee Profile status to Active
+    const employeeProfile = await this.employeeProfileModel.findById(employeeId).exec();
+    if (employeeProfile) {
+      employeeProfile.status = EmployeeStatus.ACTIVE;
+      employeeProfile.statusEffectiveFrom = new Date();
+      await employeeProfile.save();
+      console.log(`[ONBOARDING] Updated employee ${employeeId} status to ACTIVE`);
+    }
+
+    // 2. Update Employee System Role - remove Job Candidate, add new role
+    const systemRole = await this.employeeSystemRoleModel.findOne({
+      employeeProfileId: new Types.ObjectId(employeeId),
+    }).exec();
+
+    const previousRole = systemRole?.roles?.join(', ') || 'Job Candidate';
+
+    if (systemRole) {
+      // Replace Job Candidate with the new role
+      systemRole.roles = [newRole];
+      systemRole.isActive = true;
+      await systemRole.save();
+      console.log(`[ONBOARDING] Updated system role from [${previousRole}] to [${newRole}]`);
+    } else {
+      // Create new system role if doesn't exist
+      await this.employeeSystemRoleModel.create({
+        employeeProfileId: new Types.ObjectId(employeeId),
+        roles: [newRole],
+        permissions: [],
+        isActive: true,
+      });
+      console.log(`[ONBOARDING] Created new system role [${newRole}] for employee ${employeeId}`);
+    }
+
+    // 3. Update Candidate status to Hired (if we have the candidateId)
+    if (candidateId) {
+      const candidate = await this.candidateModel.findById(candidateId).exec();
+      if (candidate) {
+        candidate.status = CandidateStatus.HIRED;
+        await candidate.save();
+        console.log(`[ONBOARDING] Updated candidate ${candidate._id} status to HIRED`);
+      }
+    }
+
+    // 4. Mark onboarding as finalized
+    onboarding.completed = true;
+    onboarding.completedAt = new Date();
+    await onboarding.save();
+
+    // 5. Send completion notification
+    await this.notificationService.sendOnboardingComplete(
+      employeeId,
+      `Congratulations! Your onboarding is complete. You have been assigned the role: ${newRole}`,
+    );
+
+    console.log(`[ONBOARDING] Finalized onboarding ${onboardingId} - Employee ${employeeId} transitioned to ${newRole}`);
+
+    return {
+      success: true,
+      employeeId,
+      previousRole,
+      newRole,
+      message: `Onboarding completed successfully. Role changed from "${previousRole}" to "${newRole}".`,
+    };
+  }
+
+  /**
+   * Check if onboarding can be finalized (all tasks complete)
+   */
+  async canFinalizeOnboarding(onboardingId: string): Promise<{
+    canFinalize: boolean;
+    completedTasks: number;
+    totalTasks: number;
+    pendingTasks: string[];
+  }> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
+
+    const completedTasks = onboarding.tasks.filter(
+      (t) => t.status === OnboardingTaskStatus.COMPLETED
+    ).length;
+    const totalTasks = onboarding.tasks.length;
+    const pendingTasks = onboarding.tasks
+      .filter((t) => t.status !== OnboardingTaskStatus.COMPLETED)
+      .map((t) => t.name);
+
+    return {
+      canFinalize: completedTasks === totalTasks,
+      completedTasks,
+      totalTasks,
+      pendingTasks,
     };
   }
 }
