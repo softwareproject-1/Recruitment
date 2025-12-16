@@ -8,20 +8,20 @@ import { Briefcase, User, FileText, Clock, Search, Shield, ClipboardCheck, Gift 
 import Link from 'next/link';
 
 export default function CandidateDashboard() {
-  const { user, isLoading } = useAuth();
+  const { user, loading } = useAuth();
   const router = useRouter();
 
   // Redirect non-candidates away
   useEffect(() => {
-    if (!isLoading && user) {
+    if (!loading && user) {
       const isCandidate = user.roles.some(r => r.toLowerCase() === 'job candidate');
       if (!isCandidate) {
         router.replace('/');
       }
     }
-  }, [user, isLoading, router]);
+  }, [user, loading, router]);
 
-  if (isLoading) {
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center">

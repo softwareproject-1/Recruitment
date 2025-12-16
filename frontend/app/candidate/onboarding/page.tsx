@@ -55,7 +55,7 @@ interface Notification {
 }
 
 export default function CandidateOnboardingPage() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [onboarding, setOnboarding] = useState<OnboardingTracker | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);

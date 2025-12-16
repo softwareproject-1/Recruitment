@@ -10,7 +10,7 @@ import { LogOut } from 'lucide-react'
 export function LayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { user, isLoading, logout, isAuthenticated } = useAuth()
+  const { user, loading, logout, isAuthenticated } = useAuth()
 
   // Hide sidebar/topbar on auth pages
   const isAuthPage = pathname?.startsWith('/auth/')

@@ -22,12 +22,12 @@ export default function RouteGuard({
   requiredFeatures,
   redirectTo,
 }: RouteGuardProps) {
-  const { user, isLoading } = useAuth();
+  const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!isLoading) {
+    if (!loading) {
       if (!user) {
         // Not logged in - redirect to login
         router.replace("/auth/login");
@@ -42,7 +42,7 @@ export default function RouteGuard({
         const hasAccess = access.routes.some(route => {
           return pathname === route || pathname.startsWith(route + "/");
         }) || pathname === requiredRoute || pathname.startsWith(requiredRoute + "/");
-        
+
         if (!hasAccess) {
           const defaultRoute = redirectTo || getDefaultRoute(userRoles);
           console.warn(`Access denied to ${requiredRoute}. Redirecting to ${defaultRoute}`);
@@ -54,18 +54,18 @@ export default function RouteGuard({
       // Check role OR feature requirements (user needs at least one of them)
       const hasRolesRequirement = requiredRoles && requiredRoles.length > 0;
       const hasFeaturesRequirement = requiredFeatures && requiredFeatures.length > 0;
-      
+
       if (hasRolesRequirement || hasFeaturesRequirement) {
         // Check if user has any of the required roles
         const hasRequiredRole = hasRolesRequirement ? requiredRoles.some(role => {
           const normalizedRole = role.toLowerCase().trim();
-          return userRoles.some((userRole: string) => 
+          return userRoles.some((userRole: string) =>
             userRole.toLowerCase().trim() === normalizedRole
           );
         }) : false;
 
         // Check if user has any of the required features
-        const hasRequiredFeature = hasFeaturesRequirement ? requiredFeatures.some(feature => 
+        const hasRequiredFeature = hasFeaturesRequirement ? requiredFeatures.some(feature =>
           hasFeature(userRoles, feature)
         ) : false;
 
@@ -78,10 +78,10 @@ export default function RouteGuard({
         }
       }
     }
-  }, [user, isLoading, requiredRoute, requiredRoles, requiredFeatures, redirectTo, router, pathname]);
+  }, [user, loading, requiredRoute, requiredRoles, requiredFeatures, redirectTo, router, pathname]);
 
   // Show loading state
-  if (isLoading) {
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center">
@@ -105,7 +105,7 @@ export default function RouteGuard({
     const hasAccess = access.routes.some(route => {
       return pathname === route || pathname.startsWith(route + "/");
     }) || pathname === requiredRoute || pathname.startsWith(requiredRoute + "/");
-    
+
     if (!hasAccess) {
       return null;
     }
@@ -114,16 +114,16 @@ export default function RouteGuard({
   // Check role OR feature requirements (user needs at least one)
   const hasRolesRequirement = requiredRoles && requiredRoles.length > 0;
   const hasFeaturesRequirement = requiredFeatures && requiredFeatures.length > 0;
-  
+
   if (hasRolesRequirement || hasFeaturesRequirement) {
     const hasRequiredRole = hasRolesRequirement ? requiredRoles.some(role => {
       const normalizedRole = role.toLowerCase().trim();
-      return userRoles.some((userRole: string) => 
+      return userRoles.some((userRole: string) =>
         userRole.toLowerCase().trim() === normalizedRole
       );
     }) : false;
 
-    const hasRequiredFeature = hasFeaturesRequirement ? requiredFeatures.some(feature => 
+    const hasRequiredFeature = hasFeaturesRequirement ? requiredFeatures.some(feature =>
       hasFeature(userRoles, feature)
     ) : false;
 

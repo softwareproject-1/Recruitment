@@ -6,7 +6,7 @@ import axios from '../lib/axios';
 import { getDefaultRoute, hasFeature as checkFeature } from '../utils/roleAccess';
 
 // User roles matching backend SystemRole enum
-export type UserRole = 
+export type UserRole =
   | 'department employee'
   | 'department head'
   | 'HR Manager'
@@ -38,7 +38,7 @@ export interface User {
 
 interface AuthContextType {
   user: User | null;
-  isLoading: boolean;
+  loading: boolean;
   isAuthenticated: boolean;
   login: (identifier: string, password: string, identifierType?: 'workEmail' | 'personalEmail' | 'nationalId') => Promise<void>;
   logout: () => Promise<void>;
@@ -60,7 +60,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const router = useRouter();
 
   // Check authentication on mount to restore session
@@ -71,9 +71,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (clearSession === 'true') {
         sessionStorage.removeItem('clearSessionOnLoad');
         setUser(null);
-        localStorage.removeItem('authToken');
+        localStorage.removeItem('token');
         localStorage.removeItem('user');
-        setIsLoading(false);
+        setLoading(false);
         return;
       }
     }
@@ -81,9 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const checkAuth = async () => {
-    setIsLoading(true);
+    setLoading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
       if (!token) {
         // Try to restore user from localStorage (for cases where token was removed but user data exists)
         const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -97,10 +97,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           localStorage.removeItem('user');
         }
         setUser(null);
-        setIsLoading(false);
+        setLoading(false);
         return;
       }
-      
+
       // First try to restore from localStorage for faster UI
       const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
       if (storedUser) {
@@ -114,12 +114,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           console.warn('Failed to parse stored user');
         }
       }
-      
+
       // Then verify with backend (but don't clear user if it fails)
       try {
         const response = await axios.get('/auth/me');
         const userData = response.data.user || response.data;
-        
+
         if (userData) {
           const normalizedUser: User = {
             id: userData.id || userData._id,
@@ -144,14 +144,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Only clear session if explicitly unauthorized (invalid/expired token)
         const errorMsg = error.response?.data?.message || '';
         const errorMsgLower = typeof errorMsg === 'string' ? errorMsg.toLowerCase() : '';
-        const isTokenInvalid = 
-          errorMsgLower.includes('invalid') || 
-          errorMsgLower.includes('expired') || 
+        const isTokenInvalid =
+          errorMsgLower.includes('invalid') ||
+          errorMsgLower.includes('expired') ||
           errorMsgLower.includes('malformed');
-        
+
         if (error.response?.status === 401 && isTokenInvalid) {
           console.warn('Token is invalid/expired, clearing session');
-          localStorage.removeItem('authToken');
+          localStorage.removeItem('token');
           localStorage.removeItem('user');
           setUser(null);
         }
@@ -160,13 +160,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error: any) {
       console.error('Unexpected error in checkAuth:', error);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   const login = async (
-    identifier: string, 
-    password: string, 
+    identifier: string,
+    password: string,
     identifierType: 'workEmail' | 'personalEmail' | 'nationalId' = 'workEmail'
   ) => {
     try {
@@ -174,15 +174,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         [identifierType]: identifier,
         password,
       };
-      
+
       const response = await axios.post('/auth/login', payload);
-      
+
       // Store the JWT token in localStorage
       if (response.data && response.data.access_token) {
-        localStorage.setItem('authToken', response.data.access_token);
+        localStorage.setItem('token', response.data.access_token);
         console.log('Token stored successfully');
       }
-      
+
       // Set user data from response
       if (response.data && response.data.user) {
         const userData = response.data.user;
@@ -191,7 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.log('userData:', userData);
         console.log('userData.roles:', userData.roles);
         console.log('Is roles array?', Array.isArray(userData.roles));
-        
+
         const normalizedUser: User = {
           id: userData.id || userData._id,
           _id: userData._id || userData.id,
@@ -206,19 +206,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           permissions: userData.permissions || [],
           status: userData.status,
         };
-        
+
         console.log('Normalized user roles:', normalizedUser.roles);
         console.log('=== END LOGIN RESPONSE DEBUG ===');
-        
+
         setUser(normalizedUser);
         localStorage.setItem('user', JSON.stringify(normalizedUser));
         console.log('User logged in:', normalizedUser.firstName, normalizedUser.lastName);
         console.log('User roles:', normalizedUser.roles);
-        
+
         // Redirect to default route based on user roles
         const defaultRoute = getDefaultRoute(normalizedUser.roles);
         console.log('Redirecting to:', defaultRoute);
-        
+
         setTimeout(() => {
           router.replace(defaultRoute);
         }, 100);
@@ -235,11 +235,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Clear user state immediately for better UX
     setUser(null);
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('authToken');
+      localStorage.removeItem('token');
       localStorage.removeItem('user');
       sessionStorage.setItem('clearSessionOnLoad', 'true');
     }
-    
+
     // Try to call logout endpoint (best effort - ignore failures)
     try {
       await axios.post('/auth/logout');
@@ -250,7 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.warn('Logout endpoint failed (non-critical):', error?.response?.status);
       }
     }
-    
+
     router.push('/auth/login');
   };
 
@@ -279,7 +279,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value: AuthContextType = {
     user,
-    isLoading,
+    loading,
     isAuthenticated: !!user,
     login,
     logout,

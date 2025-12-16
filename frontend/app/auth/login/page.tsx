@@ -1,14 +1,23 @@
+// import { useState, useEffect } from "react";
+// import { useRouter } from "next/navigation";
+// import { useAuth } from "../../../context/AuthContext";
+// import { getDefaultRoute } from "../../../utils/roleAccess";
+
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../../context/AuthContext";
-import { getDefaultRoute } from "../../../utils/roleAccess";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, login, isLoading: authLoading } = useAuth();
-  const [loginType, setLoginType] = useState<'workEmail' | 'personalEmail' | 'nationalId'>('workEmail');
+  const { user, login, loading: authLoading } = useAuth();
   const [identifier, setIdentifier] = useState("");
+  const [workEmail, setWorkEmail] = useState("");
+  const [personalEmail, setPersonalEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -16,8 +25,16 @@ export default function LoginPage() {
   // Redirect if already logged in
   useEffect(() => {
     if (!authLoading && user) {
-      const defaultRoute = getDefaultRoute(user.roles);
-      router.replace(defaultRoute);
+      // Check if System Admin (case-insensitive)
+      const normalizedRoles = (user.roles || []).map((r: string) => (r || "").toLowerCase());
+      const isSystemAdmin = normalizedRoles.includes("system admin") || 
+                           normalizedRoles.includes("system_admin") ||
+                           normalizedRoles.includes("systemadmin");
+      if (isSystemAdmin) {
+        router.replace("/admin");
+      } else {
+        router.replace("/");
+      }
     }
   }, [user, authLoading, router]);
 
@@ -29,8 +46,8 @@ export default function LoginPage() {
       return;
     }
     
-    if (!identifier) {
-      setMessage(`Please enter your ${loginType === 'workEmail' ? 'work email' : loginType === 'personalEmail' ? 'personal email' : 'national ID'}`);
+    if (!identifier && !workEmail && !personalEmail) {
+      setMessage("Please enter National ID, Work Email, or Personal Email");
       return;
     }
     
@@ -38,11 +55,42 @@ export default function LoginPage() {
     setMessage("");
 
     try {
-      await login(identifier, password, loginType);
+      // Determine which identifier type to use
+      let identifierValue = '';
+      let identifierType: 'workEmail' | 'personalEmail' | 'nationalId' = 'nationalId';
+      
+      if (identifier) {
+        identifierValue = identifier;
+        identifierType = 'nationalId';
+      } else if (workEmail) {
+        identifierValue = workEmail;
+        identifierType = 'workEmail';
+      } else if (personalEmail) {
+        identifierValue = personalEmail;
+        identifierType = 'personalEmail';
+      }
+      
+      await login(identifierValue, password, identifierType);
+      // The login function in AuthContext will handle the redirect
       setMessage("Login successful! Redirecting...");
     } catch (error: any) {
       console.error("Login error:", error);
-      setMessage(error.message || "Login failed. Please check your credentials.");
+      let errorMsg = "Login failed. Please check your credentials and try again.";
+      
+      // Check for network errors
+      if (error.code === 'ECONNREFUSED' || error.code === 'ERR_NETWORK' || error.message === 'Network Error' || !error.response) {
+        errorMsg = "Network Error: Cannot connect to server. Please make sure the backend is running on http://localhost:3001/api";
+      } else if (error.message) {
+        errorMsg = error.message;
+      } else if (error.response?.data?.message) {
+        errorMsg = error.response.data.message;
+      } else if (error.response?.status === 401) {
+        errorMsg = "Invalid credentials. Please check your email/national ID and password.";
+      } else if (error.response?.status >= 500) {
+        errorMsg = "Server error. Please try again later.";
+      }
+      
+      setMessage(errorMsg);
       setIsLoading(false);
     }
   };
@@ -67,61 +115,91 @@ export default function LoginPage() {
         }}
       ></div>
       
-      <div className="max-w-md w-full relative z-10 shadow-2xl bg-white rounded-xl overflow-hidden">
-        <div className="p-8">
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-slate-900">HR Management System</h1>
-            <p className="text-slate-500 mt-2">Sign in to your account</p>
-          </div>
-
-          {/* Login type selector */}
-          <div className="flex rounded-lg bg-slate-100 p-1 mb-6">
-            <button
+      <Card className="max-w-md w-full relative z-10 shadow-2xl bg-white">
+        <CardHeader>
+          <CardTitle className="text-2xl">Login to Employee Performance System</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4">
+            <Button
               type="button"
-              onClick={() => { setLoginType('workEmail'); setIdentifier(''); }}
-              className={`flex-1 py-2 px-3 text-sm font-medium rounded-md transition-colors ${
-                loginType === 'workEmail'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
+              onClick={() => router.push("/auth/register")}
+              variant="outline"
+              className="w-full mb-4"
+              disabled={isLoading}
             >
-              Work Email
-            </button>
-            <button
-              type="button"
-              onClick={() => { setLoginType('nationalId'); setIdentifier(''); }}
-              className={`flex-1 py-2 px-3 text-sm font-medium rounded-md transition-colors ${
-                loginType === 'nationalId'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              National ID
-            </button>
+              Register as Candidate
+            </Button>
           </div>
-          
           <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="mb-6">
+              <p className="text-slate-600 text-sm">
+                Enter your National ID, Work Email, or Personal Email along with your password to login.
+              </p>
+            </div>
+
             <div className="space-y-2">
-              <label htmlFor="identifier" className="block text-sm font-medium text-slate-700">
-                {loginType === 'workEmail' ? 'Work Email' : loginType === 'personalEmail' ? 'Personal Email' : 'National ID'}
-              </label>
-              <input
-                id="identifier"
-                name="identifier"
-                type={loginType.includes('Email') ? 'email' : 'text'}
+              <Label htmlFor="nationalId">National ID</Label>
+              <Input
+                id="nationalId"
+                name="nationalId"
+                type="text"
                 value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder={loginType === 'workEmail' ? 'you@company.com' : loginType === 'personalEmail' ? 'you@email.com' : 'Enter national ID'}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setWorkEmail("");
+                  setPersonalEmail("");
+                }}
+                placeholder="Enter national ID"
                 disabled={isLoading}
-                className="w-full px-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+
+            <div className="text-center my-3">
+              <span className="text-slate-500 text-sm font-medium">OR</span>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="workEmail">Work Email</Label>
+              <Input
+                id="workEmail"
+                name="workEmail"
+                type="email"
+                value={workEmail}
+                onChange={(e) => {
+                  setWorkEmail(e.target.value);
+                  setIdentifier("");
+                  setPersonalEmail("");
+                }}
+                placeholder="Enter work email"
+                disabled={isLoading}
+              />
+            </div>
+
+            <div className="text-center my-3">
+              <span className="text-slate-500 text-sm font-medium">OR</span>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="personalEmail">Personal Email</Label>
+              <Input
+                id="personalEmail"
+                name="personalEmail"
+                type="email"
+                value={personalEmail}
+                onChange={(e) => {
+                  setPersonalEmail(e.target.value);
+                  setIdentifier("");
+                  setWorkEmail("");
+                }}
+                placeholder="Enter personal email"
+                disabled={isLoading}
               />
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-                Password
-              </label>
-              <input
+              <Label htmlFor="password">Password</Label>
+              <Input
                 id="password"
                 name="password"
                 type="password"
@@ -130,17 +208,12 @@ export default function LoginPage() {
                 placeholder="Enter password"
                 required
                 disabled={isLoading}
-                className="w-full px-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
 
-            <button 
-              type="submit" 
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={isLoading}
-            >
-              {isLoading ? "Signing in..." : "Sign In"}
-            </button>
+            <Button type="submit" className="w-full" disabled={isLoading}>
+              {isLoading ? "Logging in..." : "Login"}
+            </Button>
 
             {message && (
               <div
@@ -154,39 +227,8 @@ export default function LoginPage() {
               </div>
             )}
           </form>
-
-          <div className="mt-6 pt-6 border-t border-slate-200">
-            <p className="text-xs text-slate-500 text-center">
-              Are you a candidate?{' '}
-              <button 
-                onClick={() => router.push('/candidate')}
-                className="text-blue-600 hover:text-blue-700 font-medium"
-              >
-                Apply for jobs
-              </button>
-            </p>
-          </div>
-        </div>
-
-        {/* Test accounts info */}
-        <div className="bg-slate-50 px-8 py-4 border-t border-slate-200">
-          <details className="text-xs text-slate-500">
-            <summary className="cursor-pointer font-medium text-slate-600 hover:text-slate-800">
-              Test Accounts (Development Only)
-            </summary>
-            <div className="mt-3 space-y-1.5 pl-2">
-              <p><strong>System Admin:</strong> nationalId: 13000001, password: maadawy@00</p>
-              <p><strong>HR Manager:</strong> sama@company.com, password: sama@99</p>
-              <p><strong>HR Admin:</strong> mariam@company.com, password: mariam@64</p>
-              <p><strong>HR Employee:</strong> fares@company.com, password: fares@77</p>
-              <p><strong>Recruiter:</strong> lilly@company.com, password: lilly@2312</p>
-              <p><strong>Job Candidate:</strong> salma@company.com, password: salma@11</p>
-              <p><strong>Dept. Head:</strong> dephead@company.com, password: head@111</p>
-              <p><strong>Dept. Employee:</strong> mohameda@company.com, password: mohamed@99</p>
-            </div>
-          </details>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
