@@ -173,33 +173,68 @@ export default function CandidateJobsPage() {
   };
 
   const handleResumeNext = () => {
+    // Require resume before proceeding to confirmation
+    if (!resumeUrl) {
+      setApplyMessage({ 
+        type: 'error', 
+        text: 'Please upload your CV/resume before proceeding. A resume is required to submit your application.' 
+      });
+      return;
+    }
+    setApplyMessage(null);
     setApplyStep('confirm');
   };
 
   const handleSubmitApplication = async () => {
     if (!selectedJob || !user?.id) return;
 
+    // Validate consent before proceeding
+    if (!consentForm.dataProcessingConsent || !consentForm.backgroundCheckConsent) {
+      setApplyMessage({ 
+        type: 'error', 
+        text: 'Please accept both consent agreements before submitting your application.' 
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setApplyMessage(null);
 
+    let applicationId: string | null = null;
+
     try {
       // Step 1: Create the application (REC-007)
+      // Note: user.id is the EmployeeProfile ID, backend will link to correct Candidate
       const applicationResponse = await recruitmentApi.applications.create({
         candidateId: user.id,
         requisitionId: selectedJob._id,
         resumeUrl: resumeUrl || undefined,
       });
 
-      const applicationId = applicationResponse.data._id;
+      applicationId = applicationResponse.data._id;
 
       // Step 2: Submit consent (REC-028)
-      await recruitmentApi.applications.submitConsent(applicationId, {
-        dataProcessingConsent: consentForm.dataProcessingConsent,
-        backgroundCheckConsent: consentForm.backgroundCheckConsent,
-        consentText: consentForm.consentText || 'I agree to the processing of my personal data and background checks.',
-        ipAddress: undefined, // Will be captured server-side
-        userAgent: navigator.userAgent,
-      });
+      try {
+        await recruitmentApi.applications.submitConsent(applicationId, {
+          dataProcessingConsent: consentForm.dataProcessingConsent,
+          backgroundCheckConsent: consentForm.backgroundCheckConsent,
+          consentText: consentForm.consentText || 'I agree to the processing of my personal data and background checks.',
+          ipAddress: undefined, // Will be captured server-side
+          userAgent: navigator.userAgent,
+        });
+      } catch (consentError: any) {
+        // Consent failed but application was created - warn user
+        console.error('Consent submission failed:', consentError);
+        setApplyMessage({ 
+          type: 'success', 
+          text: 'Application created, but consent recording failed. Please update your consent in My Applications.' 
+        });
+        await fetchMyApplications();
+        setTimeout(() => {
+          closeApplyModal();
+        }, 3000);
+        return;
+      }
 
       setApplyMessage({ type: 'success', text: 'Application submitted successfully! You can track your application status in My Applications.' });
       

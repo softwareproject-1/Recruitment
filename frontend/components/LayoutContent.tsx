@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '../context/AuthContext'
@@ -18,6 +19,30 @@ export function LayoutContent({ children }: { children: React.ReactNode }) {
   // Check if user is a candidate
   const isCandidate = user?.roles?.some(r => r.toLowerCase() === 'job candidate')
   const isCandidatePage = pathname?.startsWith('/candidate')
+
+  // Redirect to login if not authenticated and not on auth page
+  useEffect(() => {
+    if (!loading && !isAuthenticated && !isAuthPage) {
+      router.replace('/auth/login')
+    }
+  }, [loading, isAuthenticated, isAuthPage, router])
+
+  // Show loading state while checking authentication
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mb-4"></div>
+          <p className="text-slate-500 text-lg">Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Don't render content if not authenticated and not on auth page
+  if (!isAuthenticated && !isAuthPage) {
+    return null
+  }
 
   if (isAuthPage) {
     return <main>{children}</main>

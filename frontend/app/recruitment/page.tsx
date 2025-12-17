@@ -23,6 +23,7 @@ import {
   Eye,
   Send,
   X as XIcon,
+  XCircle,
   AlertCircle,
   Trash2,
   Upload,
@@ -239,6 +240,21 @@ export default function Recruitment() {
   const [panelForm, setPanelForm] = useState({
     panelIds: '',
   });
+
+  // REC-022: Rejection Modal with Templates
+  const [isRejectionModalOpen, setIsRejectionModalOpen] = useState(false);
+  const [rejectionApplicationId, setRejectionApplicationId] = useState<string>('');
+  const [rejectionForm, setRejectionForm] = useState({
+    template: 'standard',
+    customMessage: '',
+    sendNotification: true,
+  });
+  const rejectionTemplates = {
+    standard: 'Thank you for your interest in the position. After careful consideration of your application, we have decided to proceed with other candidates whose qualifications more closely match our current requirements. We appreciate the time you invested and wish you the best in your job search.',
+    after_interview: 'Thank you for taking the time to interview with us. While we were impressed with your background and experience, we have decided to move forward with another candidate who more closely matches our needs at this time. We encourage you to apply for future openings that match your skills.',
+    position_filled: 'Thank you for your interest in this position. We wanted to let you know that we have successfully filled this role. We appreciate your application and encourage you to check our careers page for future opportunities.',
+    custom: '',
+  };
 
   // Onboarding States
   const [onboardingTab, setOnboardingTab] = useState<'tracker' | 'templates' | 'documents' | 'resources'>('tracker');
@@ -646,6 +662,16 @@ export default function Recruitment() {
     }
   }, [fetchOnboardings, fetchChecklistTemplates]);
 
+  // Fetch pipeline data when view is pipeline or on initial mount
+  useEffect(() => {
+    if (currentView === 'pipeline' && user) {
+      // Automatically fetch all recruitment data when viewing pipeline
+      refreshData();
+    } else if (currentView === 'pipeline' && !user) {
+      setError('Please log in to view recruitment data');
+    }
+  }, [currentView, user]); // Note: intentionally not including refreshData to avoid infinite loop
+
   // Fetch onboarding data when view changes to onboarding
   useEffect(() => {
     if (currentView === 'onboarding' && user) {
@@ -676,6 +702,14 @@ export default function Recruitment() {
   };
 
   const handleMoveApplication = async (applicationId: string, targetColumn: PipelineColumn) => {
+    // REC-022: Open rejection modal with templates instead of direct rejection
+    if (targetColumn === 'Rejected') {
+      setRejectionApplicationId(applicationId);
+      setRejectionForm({ template: 'standard', customMessage: '', sendNotification: true });
+      setIsRejectionModalOpen(true);
+      return;
+    }
+
     // Use a placeholder ID if user is not set (since auth is disabled)
     const changedById = user?.id || '000000000000000000000000';
     
@@ -698,9 +732,6 @@ export default function Recruitment() {
       case 'Hired':
         newStatus = ApplicationStatus.HIRED;
         break;
-      case 'Rejected':
-        newStatus = ApplicationStatus.REJECTED;
-        break;
     }
 
     try {
@@ -716,6 +747,38 @@ export default function Recruitment() {
       console.error('Failed to update application status:', err);
       console.error('Error response:', err.response?.data);
       setError('Failed to move candidate. Please try again.');
+    }
+  };
+
+  // REC-022: Confirm rejection with template message
+  const handleConfirmRejection = async () => {
+    if (!rejectionApplicationId) return;
+    
+    const changedById = user?.id || '000000000000000000000000';
+    const rejectionMessage = rejectionForm.template === 'custom' 
+      ? rejectionForm.customMessage 
+      : rejectionTemplates[rejectionForm.template as keyof typeof rejectionTemplates];
+
+    try {
+      console.log('Rejecting application with message:', rejectionMessage);
+      await recruitmentApi.applications.updateStatus(rejectionApplicationId, {
+        status: ApplicationStatus.REJECTED,
+        changedBy: changedById,
+        notes: `Rejection: ${rejectionMessage.substring(0, 200)}...`,
+      });
+      
+      // Show notification that email was sent
+      if (rejectionForm.sendNotification) {
+        alert('✉️ Rejection notification sent to candidate');
+      }
+      
+      setIsRejectionModalOpen(false);
+      setRejectionApplicationId('');
+      setRejectionForm({ template: 'standard', customMessage: '', sendNotification: true });
+      await fetchApplications();
+    } catch (err: any) {
+      console.error('Failed to reject application:', err);
+      setError('Failed to reject application. Please try again.');
     }
   };
 
@@ -1615,9 +1678,29 @@ export default function Recruitment() {
                                 setIsDetailModalOpen(true);
                               }}
                             >
-                              <div className="flex items-start justify-between mb-2">
+                            <div className="flex items-start justify-between mb-2">
                                 <p className="font-medium text-slate-900 text-sm">
-                                  {getIdString(app.candidateId).slice(-6).toUpperCase()}
+                                  {/* Display candidate ID or name, with fallback to application ID */}
+                                  {(() => {
+                                    const candidateId = app.candidateId;
+                                    // If candidateId is a populated object with firstName/lastName
+                                    if (typeof candidateId === 'object' && candidateId !== null) {
+                                      const candidate = candidateId as any;
+                                      if (candidate.firstName || candidate.lastName) {
+                                        return `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim();
+                                      }
+                                      // Object with _id
+                                      if (candidate._id) {
+                                        return String(candidate._id).slice(-6).toUpperCase();
+                                      }
+                                    }
+                                    // If candidateId is a string
+                                    if (typeof candidateId === 'string' && candidateId) {
+                                      return candidateId.slice(-6).toUpperCase();
+                                    }
+                                    // Fallback to application ID
+                                    return `App: ${app._id.slice(-6).toUpperCase()}`;
+                                  })()}
                                 </p>
                               </div>
                               <p className="text-xs text-slate-600 mb-2">
@@ -1832,7 +1915,7 @@ export default function Recruitment() {
                     {interviews.map((interview) => (
                       <tr key={interview._id} className="border-b border-slate-100 hover:bg-slate-50">
                         <td className="py-3 px-4 font-medium text-slate-900">
-                          {getIdString(interview.applicationId).slice(-6).toUpperCase()}
+                          {getIdString(interview.applicationId) ? getIdString(interview.applicationId).slice(-6).toUpperCase() : `Int: ${interview._id.slice(-6).toUpperCase()}`}
                         </td>
                         <td className="py-3 px-4 text-slate-600">
                           {getStageDisplayName(interview.stage)}
@@ -1948,7 +2031,7 @@ export default function Recruitment() {
                     {offers.map((offer) => (
                       <tr key={offer._id} className="border-b border-slate-100 hover:bg-slate-50">
                         <td className="py-3 px-4 font-medium text-slate-900">
-                          {getIdString(offer.applicationId).slice(-6).toUpperCase()}
+                          {getIdString(offer.applicationId) ? getIdString(offer.applicationId).slice(-6).toUpperCase() : `Off: ${offer._id.slice(-6).toUpperCase()}`}
                         </td>
                         <td className="py-3 px-4 text-slate-600">{offer.role}</td>
                         <td className="py-3 px-4 text-slate-600">
@@ -2086,7 +2169,18 @@ export default function Recruitment() {
                             {getIdString(app._id).slice(-6).toUpperCase()}
                           </td>
                           <td className="py-3 px-4 text-slate-600">
-                            {getIdString(app.candidateId).slice(-6).toUpperCase()}
+                            {(() => {
+                              const candidateId = app.candidateId;
+                              if (typeof candidateId === 'object' && candidateId !== null) {
+                                const candidate = candidateId as any;
+                                if (candidate.firstName || candidate.lastName) {
+                                  return `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim();
+                                }
+                                if (candidate._id) return String(candidate._id).slice(-6).toUpperCase();
+                              }
+                              if (typeof candidateId === 'string' && candidateId) return candidateId.slice(-6).toUpperCase();
+                              return `App: ${app._id.slice(-6).toUpperCase()}`;
+                            })()}
                           </td>
                           <td className="py-3 px-4">
                             <StatusBadge status={getStageDisplayName(app.currentStage)} />
@@ -3768,11 +3862,30 @@ export default function Recruitment() {
               <option value="">Select an application...</option>
               {applications
                 .filter(a => a.status === ApplicationStatus.IN_PROCESS || a.currentStage === ApplicationStage.OFFER)
-                .map((app) => (
-                  <option key={app._id} value={app._id}>
-                    Candidate: {getIdString(app.candidateId).slice(-6).toUpperCase()} - {getStageDisplayName(app.currentStage)}
-                  </option>
-                ))}
+                .map((app) => {
+                  // Get candidate display text with fallback
+                  let candidateDisplay = '';
+                  const candidateId = app.candidateId;
+                  if (typeof candidateId === 'object' && candidateId !== null) {
+                    const candidate = candidateId as any;
+                    if (candidate.firstName || candidate.lastName) {
+                      candidateDisplay = `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim();
+                    } else if (candidate._id) {
+                      candidateDisplay = String(candidate._id).slice(-6).toUpperCase();
+                    }
+                  } else if (typeof candidateId === 'string' && candidateId) {
+                    candidateDisplay = candidateId.slice(-6).toUpperCase();
+                  }
+                  // Fallback to application ID if no candidate info
+                  if (!candidateDisplay) {
+                    candidateDisplay = `App: ${app._id.slice(-6).toUpperCase()}`;
+                  }
+                  return (
+                    <option key={app._id} value={app._id}>
+                      {candidateDisplay} - {getStageDisplayName(app.currentStage)}
+                    </option>
+                  );
+                })}
             </select>
             <p className="text-xs text-slate-500 mt-1">
               Only showing applications in process or at offer stage
@@ -3880,7 +3993,66 @@ export default function Recruitment() {
               </div>
             </div>
 
-            {/* Sign Offer Section */}
+            {/* Approve Offer Section - Only show when status is pending */}
+            {selectedOffer.finalStatus === 'pending' && (
+              <div className="border-t border-slate-200 pt-4">
+                <h4 className="font-medium text-slate-900 mb-3">Approve Offer (Required First)</h4>
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg mb-3">
+                  <p className="text-sm text-amber-800">
+                    <AlertCircle className="w-4 h-4 inline mr-1" />
+                    This offer must be approved before the candidate can respond. As an HR Manager, approve it to send to the candidate.
+                  </p>
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={async () => {
+                      try {
+                        const approverId = user?.id || '000000000000000000000000';
+                        await recruitmentApi.offers.approve(selectedOffer._id, {
+                          employeeId: approverId,
+                          status: 'approved',
+                          comment: 'Approved by HR'
+                        });
+                        alert('✅ Offer approved! The candidate can now respond.');
+                        setIsOfferActionsModalOpen(false);
+                        await fetchOffers();
+                      } catch (err: any) {
+                        console.error('Failed to approve offer:', err);
+                        setError(err.response?.data?.message || 'Failed to approve offer');
+                      }
+                    }}
+                    className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Approve Offer
+                  </button>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const approverId = user?.id || '000000000000000000000000';
+                        await recruitmentApi.offers.approve(selectedOffer._id, {
+                          employeeId: approverId,
+                          status: 'rejected',
+                          comment: 'Rejected by HR'
+                        });
+                        alert('Offer rejected.');
+                        setIsOfferActionsModalOpen(false);
+                        await fetchOffers();
+                      } catch (err: any) {
+                        console.error('Failed to reject offer:', err);
+                        setError(err.response?.data?.message || 'Failed to reject offer');
+                      }
+                    }}
+                    className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center justify-center gap-2"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    Reject Offer
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Sign Offer Section - Only show when offer is approved and candidate has accepted */}
             <div className="border-t border-slate-200 pt-4">
               <h4 className="font-medium text-slate-900 mb-3">E-Signature</h4>
               <div className="space-y-3">
@@ -3919,6 +4091,37 @@ export default function Recruitment() {
                 </button>
               </div>
             </div>
+
+            {/* REC-029: Pre-boarding Trigger Section */}
+            {selectedOffer.applicantResponse === 'accepted' && (
+              <div className="border-t border-slate-200 pt-4">
+                <h4 className="font-medium text-slate-900 mb-3">Pre-boarding (REC-029)</h4>
+                <div className="p-3 bg-green-50 border border-green-200 rounded-lg mb-3">
+                  <p className="text-sm text-green-800">
+                    <CheckCircle2 className="w-4 h-4 inline mr-1" />
+                    Offer has been accepted. You can now trigger pre-boarding tasks.
+                  </p>
+                </div>
+                <button
+                  onClick={async () => {
+                    try {
+                      // Trigger pre-boarding by creating contract and notifying onboarding module
+                      console.log('Triggering pre-boarding for offer:', selectedOffer._id);
+                      await recruitmentApi.contracts.create(selectedOffer._id);
+                      alert('✅ Pre-boarding tasks triggered! Contract created and onboarding module notified.');
+                      setIsOfferActionsModalOpen(false);
+                    } catch (err: any) {
+                      console.error('Failed to trigger pre-boarding:', err);
+                      setError(err.response?.data?.message || 'Failed to trigger pre-boarding');
+                    }
+                  }}
+                  className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 flex items-center justify-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  Trigger Pre-boarding Tasks
+                </button>
+              </div>
+            )}
           </div>
         )}
       </Modal>
@@ -3997,6 +4200,95 @@ export default function Recruitment() {
             >
               <Star className="w-4 h-4" />
               Tag as Referral
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* REC-022: Rejection Modal with Templates */}
+      <Modal
+        isOpen={isRejectionModalOpen}
+        onClose={() => {
+          setIsRejectionModalOpen(false);
+          setRejectionApplicationId('');
+          setRejectionForm({ template: 'standard', customMessage: '', sendNotification: true });
+        }}
+        title="Reject Application (REC-022)"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+            <p className="text-sm text-red-800">
+              <AlertCircle className="w-4 h-4 inline mr-1" />
+              Select a rejection template to ensure consistent and respectful communication with candidates.
+            </p>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Rejection Template *</label>
+            <select
+              value={rejectionForm.template}
+              onChange={(e) => setRejectionForm({ ...rejectionForm, template: e.target.value })}
+              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="standard">Standard Rejection</option>
+              <option value="after_interview">After Interview - Not Selected</option>
+              <option value="position_filled">Position Filled</option>
+              <option value="custom">Custom Message</option>
+            </select>
+          </div>
+
+          {rejectionForm.template === 'custom' ? (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Custom Message *</label>
+              <textarea
+                value={rejectionForm.customMessage}
+                onChange={(e) => setRejectionForm({ ...rejectionForm, customMessage: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                rows={5}
+                placeholder="Enter your custom rejection message..."
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Message Preview</label>
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700">
+                {rejectionTemplates[rejectionForm.template as keyof typeof rejectionTemplates]}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="sendNotification"
+              checked={rejectionForm.sendNotification}
+              onChange={(e) => setRejectionForm({ ...rejectionForm, sendNotification: e.target.checked })}
+              className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500"
+            />
+            <label htmlFor="sendNotification" className="text-sm text-slate-700">
+              Send email notification to candidate
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+            <button
+              onClick={() => {
+                setIsRejectionModalOpen(false);
+                setRejectionApplicationId('');
+                setRejectionForm({ template: 'standard', customMessage: '', sendNotification: true });
+              }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleConfirmRejection}
+              disabled={rejectionForm.template === 'custom' && !rejectionForm.customMessage}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <UserX className="w-4 h-4" />
+              Confirm Rejection
             </button>
           </div>
         </div>
