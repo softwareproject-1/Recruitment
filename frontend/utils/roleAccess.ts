@@ -108,7 +108,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/',
+    defaultRoute: '/admin',
   },
 
   // HR Admin - High HR access
@@ -158,11 +158,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-<<<<<<< HEAD
     defaultRoute: '/recruitment',
-=======
-    defaultRoute: '/',
->>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
   },
 
   // HR Manager - Medium-High HR access
@@ -204,11 +200,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-<<<<<<< HEAD
     defaultRoute: '/recruitment',
-=======
-    defaultRoute: '/',
->>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
   },
 
   // HR Employee - Medium HR access
@@ -456,32 +448,28 @@ export const getRoleAccess = (role: SystemRole | string): RoleAccessConfig => {
     console.warn('getRoleAccess: No role provided');
     return roleAccess[SystemRole.DEPARTMENT_EMPLOYEE];
   }
-
+  
   const normalizedRole = normalizeRole(role);
-
+  
   // First try exact match (case-insensitive)
   const roleKey = Object.keys(roleAccess).find(
     key => normalizeRole(key) === normalizedRole
   ) as SystemRole | undefined;
-
+  
   if (roleKey) {
     return roleAccess[roleKey];
   }
-
+  
   // If not found, try matching against enum values directly
   const enumValues = Object.values(SystemRole);
   const matchingEnumValue = enumValues.find(
     enumValue => normalizeRole(enumValue) === normalizedRole
   );
-
+  
   if (matchingEnumValue) {
     return roleAccess[matchingEnumValue];
   }
-<<<<<<< HEAD
-
-=======
   
->>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
   // Default to department employee access if role not found
   return roleAccess[SystemRole.DEPARTMENT_EMPLOYEE];
 };
@@ -503,7 +491,7 @@ export const getCombinedAccess = (userRoles: string[] | undefined): RoleAccessCo
   }
 
   const accessConfigs = validRoles.map(role => getRoleAccess(role));
-
+  
   // Combine routes (union)
   const combinedRoutes = Array.from(
     new Set(accessConfigs.flatMap(config => config.routes || []))
@@ -558,20 +546,15 @@ export const hasFeature = (userRoles: string[] | undefined, feature: string): bo
   if (!userRoles || userRoles.length === 0) {
     return false;
   }
-<<<<<<< HEAD
-
-  const validRoles = Array.isArray(userRoles)
-=======
   
   const validRoles = Array.isArray(userRoles) 
->>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
     ? userRoles.filter(role => role && typeof role === 'string').map(r => String(r).trim())
     : [];
-
+  
   if (validRoles.length === 0) {
     return false;
   }
-
+  
   const access = getCombinedAccess(validRoles);
   return access.features?.[feature] === true;
 };
