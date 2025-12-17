@@ -45,7 +45,7 @@ import {
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @UseGuards(AuthenticationGuard, RolesGuard)
 export class OffboardingController {
-  constructor(private readonly offboardingService: OffboardingService) {}
+  constructor(private readonly offboardingService: OffboardingService) { }
 
   // ============================================================
   // OFF-001: Termination Review Endpoints
@@ -262,7 +262,7 @@ export class OffboardingController {
    */
   @Post('access/revoke-immediate')
   @HttpCode(HttpStatus.OK)
-  @Roles(SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.SYSTEM_ADMIN, SystemRole.HR_MANAGER)
   async revokeAccessImmediately(@Body() dto: RevokeAccessImmediatelyDto) {
     return this.offboardingService.revokeAccessImmediately(dto);
   }
