@@ -108,7 +108,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/',
+    defaultRoute: '/admin',
   },
 
   // HR Admin - High HR access
@@ -158,7 +158,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/',
+    defaultRoute: '/recruitment',
   },
 
   // HR Manager - Medium-High HR access
@@ -200,7 +200,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/',
+    defaultRoute: '/recruitment',
   },
 
   // HR Employee - Medium HR access

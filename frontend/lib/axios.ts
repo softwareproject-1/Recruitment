@@ -69,7 +69,10 @@ axiosInstance.interceptors.response.use(
           console.warn('Access forbidden - insufficient permissions for this resource');
           break;
         case 404:
-          console.error('Resource not found');
+          // Suppress 404 logging for checklist existence checks to avoid console noise
+          if (!error.config?.url?.includes('/checklist/termination/')) {
+            console.error('Resource not found');
+          }
           break;
         case 500:
           console.error('Server error');
@@ -98,12 +101,12 @@ export const checkBackendConnection = async (): Promise<{ connected: boolean; me
     const baseURL = getBaseURL();
     // Health endpoint is at /api/health (with global prefix)
     const healthURL = `${baseURL}/health`;
-    
+
     const response = await axios.get(healthURL, {
       timeout: 5000,
       withCredentials: true,
     });
-    
+
     if (response.status === 200) {
       return { connected: true, message: 'Backend is accessible' };
     }
@@ -111,24 +114,24 @@ export const checkBackendConnection = async (): Promise<{ connected: boolean; me
   } catch (error: any) {
     const baseURL = getBaseURL();
     if (error.code === 'ECONNREFUSED') {
-      return { 
-        connected: false, 
-        message: `Cannot connect to backend at ${baseURL.replace('/api', '')}. Make sure the backend server is running. Start it with: cd Milestone2/HR-System-main && npm run start:dev` 
+      return {
+        connected: false,
+        message: `Cannot connect to backend at ${baseURL.replace('/api', '')}. Make sure the backend server is running. Start it with: cd Milestone2/HR-System-main && npm run start:dev`
       };
     } else if (error.code === 'ETIMEDOUT') {
-      return { 
-        connected: false, 
-        message: `Backend connection timed out. The server may be slow or unresponsive.` 
+      return {
+        connected: false,
+        message: `Backend connection timed out. The server may be slow or unresponsive.`
       };
     } else if (error.response?.status === 404) {
-      return { 
-        connected: false, 
-        message: `Backend route not found (404). Make sure the backend is running and the global API prefix is configured correctly. Start backend with: cd Milestone2/HR-System-main && npm run start:dev` 
+      return {
+        connected: false,
+        message: `Backend route not found (404). Make sure the backend is running and the global API prefix is configured correctly. Start backend with: cd Milestone2/HR-System-main && npm run start:dev`
       };
     } else {
-      return { 
-        connected: false, 
-        message: `Backend connection error: ${error.response?.status ? `Status ${error.response.status}` : error.message || 'Unknown error'}` 
+      return {
+        connected: false,
+        message: `Backend connection error: ${error.response?.status ? `Status ${error.response.status}` : error.message || 'Unknown error'}`
       };
     }
   }

@@ -821,3 +821,49 @@ export interface TriggerSettlementRequest {
   triggeredBy: string;
   notes?: string;
 }
+
+// ==================== Offboarding Workflow Tracking ====================
+
+export enum OffboardingStage {
+  INITIATION = 'initiation',
+  APPROVAL = 'approval',
+  CLEARANCE = 'clearance',
+  ACCESS_REVOCATION = 'access_revocation',
+  SETTLEMENT = 'settlement',
+  COMPLETED = 'completed',
+}
+
+export interface OffboardingWorkflowProgress {
+  initiation: {
+    completed: boolean;
+    date?: string;
+  };
+  approval: {
+    completed: boolean;
+    status?: string;
+    date?: string;
+  };
+  clearance: {
+    completed: boolean;
+    progress?: number;
+    departmentsCleared?: number;
+    totalDepartments?: number;
+  };
+  accessRevocation: {
+    completed: boolean;
+    date?: string;
+    systems?: string[];
+  };
+  settlement: {
+    completed: boolean;
+    date?: string;
+    leaveBalance?: number;
+  };
+}
+
+export interface FullOffboardingCase {
+  termination: TerminationRequest;
+  checklist: ClearanceChecklist | null;
+  currentStage: OffboardingStage;
+  workflowProgress: OffboardingWorkflowProgress;
+}
