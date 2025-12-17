@@ -508,6 +508,7 @@ export interface OnboardingTracker {
   employeeId: string;
   contractId: string;
   employeeName?: string;
+  employeeNumber?: string;
   tasks: OnboardingTaskItem[];
   progressPercentage: number;
   completedTasks: number;
