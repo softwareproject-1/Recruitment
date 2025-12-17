@@ -498,6 +498,7 @@ export const onboardingApi = {
 
   // ----- ONB-007: Compliance Documents -----
   documents: {
+    // URL-based upload (backward compatibility)
     upload: (data: {
       onboardingId: string;
       documentType: string;
@@ -505,11 +506,29 @@ export const onboardingApi = {
       documentName: string;
     }) => axios.post<ComplianceDocument>('/onboarding/documents/upload', data),
 
+    // Actual file upload using FormData
+    uploadFile: (file: File, onboardingId: string, documentType: string, documentName?: string) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('onboardingId', onboardingId);
+      formData.append('documentType', documentType);
+      if (documentName) {
+        formData.append('documentName', documentName);
+      }
+      return axios.post<ComplianceDocument>('/onboarding/documents/upload-file', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+    },
+
     verify: (documentId: string, data: {
       verified: boolean;
       verifiedBy: string;
       rejectionReason?: string;
     }) => axios.post<ComplianceDocument>(`/onboarding/documents/${documentId}/verify`, data),
+
+    getByOnboarding: (onboardingId: string) => axios.get<ComplianceDocument[]>(`/onboarding/${onboardingId}/documents`),
 
     getComplianceStatus: (onboardingId: string) => axios.get<ComplianceStatus>(`/onboarding/compliance/${onboardingId}`),
   },

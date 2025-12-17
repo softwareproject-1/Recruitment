@@ -108,7 +108,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/admin',
+    defaultRoute: '/',
   },
 
   // HR Admin - High HR access
@@ -158,7 +158,11 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
+<<<<<<< HEAD
     defaultRoute: '/recruitment',
+=======
+    defaultRoute: '/',
+>>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
   },
 
   // HR Manager - Medium-High HR access
@@ -200,7 +204,11 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
+<<<<<<< HEAD
     defaultRoute: '/recruitment',
+=======
+    defaultRoute: '/',
+>>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
   },
 
   // HR Employee - Medium HR access
@@ -469,7 +477,11 @@ export const getRoleAccess = (role: SystemRole | string): RoleAccessConfig => {
   if (matchingEnumValue) {
     return roleAccess[matchingEnumValue];
   }
+<<<<<<< HEAD
 
+=======
+  
+>>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
   // Default to department employee access if role not found
   return roleAccess[SystemRole.DEPARTMENT_EMPLOYEE];
 };
@@ -546,8 +558,13 @@ export const hasFeature = (userRoles: string[] | undefined, feature: string): bo
   if (!userRoles || userRoles.length === 0) {
     return false;
   }
+<<<<<<< HEAD
 
   const validRoles = Array.isArray(userRoles)
+=======
+  
+  const validRoles = Array.isArray(userRoles) 
+>>>>>>> b4e592ac11d73d202c9af779f708bccefaedc24b
     ? userRoles.filter(role => role && typeof role === 'string').map(r => String(r).trim())
     : [];
 

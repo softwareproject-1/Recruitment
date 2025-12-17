@@ -15,7 +15,23 @@
  * - Unnamed: Candidate document uploads
  */
 
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
 import { OnboardingService } from '../services/onboarding.service';
 import { AuthenticationGuard } from '../../auth/guards/authentication.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -397,7 +413,7 @@ export class OnboardingController {
   /**
    * POST /onboarding/documents/upload
    * 
-   * Upload a compliance document.
+   * Upload a compliance document (URL-based - for backward compatibility).
    * 
    * @param dto - Upload data
    * @returns DocumentRecordDto - Uploaded document record
@@ -408,6 +424,73 @@ export class OnboardingController {
     @Body() dto: UploadDocumentDto,
   ): Promise<DocumentRecordDto> {
     return this.onboardingService.uploadComplianceDocument(dto);
+  }
+
+  /**
+   * POST /onboarding/documents/upload-file
+   * 
+   * Upload a compliance document file using Multer.
+   * This is the preferred method for new hires to upload actual files.
+   * 
+   * @param file - The uploaded file
+   * @param onboardingId - The onboarding ID
+   * @param documentType - Type of document (ID, CONTRACT, CERTIFICATE, etc.)
+   * @returns DocumentRecordDto - Uploaded document record
+   */
+  @Post('documents/upload-file')
+  @Roles(SystemRole.JOB_CANDIDATE, SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.SYSTEM_ADMIN)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: './uploads/onboarding-docs',
+        filename: (req, file, cb) => {
+          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+          const ext = extname(file.originalname);
+          cb(null, `doc-${uniqueSuffix}${ext}`);
+        },
+      }),
+      fileFilter: (req, file, cb) => {
+        // Allow PDF, DOC, DOCX, images
+        const allowedMimes = [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'image/jpeg',
+          'image/png',
+          'image/gif',
+        ];
+        if (allowedMimes.includes(file.mimetype)) {
+          cb(null, true);
+        } else {
+          cb(new BadRequestException('Only PDF, DOC, DOCX, and image files are allowed'), false);
+        }
+      },
+      limits: {
+        fileSize: 10 * 1024 * 1024, // 10MB limit
+      },
+    }),
+  )
+  async uploadComplianceDocumentFile(
+    @UploadedFile() file: any,
+    @Body('onboardingId') onboardingId: string,
+    @Body('documentType') documentType: string,
+    @Body('documentName') documentName?: string,
+  ): Promise<DocumentRecordDto> {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    if (!onboardingId) {
+      throw new BadRequestException('onboardingId is required');
+    }
+
+    // Use the service to save the document
+    return this.onboardingService.uploadComplianceDocument({
+      onboardingId,
+      documentType: (documentType || 'OTHER') as 'ID' | 'CONTRACT' | 'CERTIFICATION' | 'TAX_FORM' | 'OTHER',
+      documentName: documentName || file.originalname,
+      filePath: file.path,
+    });
   }
 
   /**
@@ -426,6 +509,23 @@ export class OnboardingController {
     @Body() dto: VerifyDocumentDto,
   ): Promise<DocumentRecordDto> {
     return this.onboardingService.verifyDocument(documentId, dto);
+  }
+
+  /**
+   * GET /onboarding/:onboardingId/documents
+   * 
+   * Get all documents uploaded for an onboarding.
+   * Used by HR to view documents submitted by new hires.
+   * 
+   * @param onboardingId - The onboarding ID
+   * @returns DocumentRecordDto[] - List of documents
+   */
+  @Get(':onboardingId/documents')
+  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_EMPLOYEE, SystemRole.SYSTEM_ADMIN, SystemRole.JOB_CANDIDATE)
+  async getDocumentsByOnboarding(
+    @Param('onboardingId') onboardingId: string,
+  ): Promise<DocumentRecordDto[]> {
+    return this.onboardingService.getDocumentsByOnboarding(onboardingId);
   }
 
   /**

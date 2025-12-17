@@ -181,7 +181,7 @@ export class RecruitmentController {
   }
 
   @Get('applications')
-  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.JOB_CANDIDATE, SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
   async getApplications(
     @Query('requisitionId') requisitionId?: string,
     @Query('candidateId') candidateId?: string,
@@ -196,7 +196,7 @@ export class RecruitmentController {
   }
 
   @Get('applications/:id')
-  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.JOB_CANDIDATE, SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
   async getApplicationById(@Param('id') id: string) {
     return this.recruitmentService.getApplicationById(id);
   }
