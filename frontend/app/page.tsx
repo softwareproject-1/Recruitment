@@ -1,14 +1,14 @@
 'use client'
 
-import { 
-  Users, 
-  Building2, 
-  TrendingUp, 
-  DollarSign, 
-  Calendar, 
-  Clock, 
-  UserPlus, 
-  FileText 
+import {
+  Users,
+  Building2,
+  TrendingUp,
+  DollarSign,
+  Calendar,
+  Clock,
+  UserPlus,
+  FileText
 } from 'lucide-react';
 
 interface MetricCardProps {

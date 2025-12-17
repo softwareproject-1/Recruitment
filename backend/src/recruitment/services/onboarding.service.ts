@@ -157,12 +157,22 @@ export class OnboardingService {
     contractId: string,
   ): Promise<OnboardingDocument> {
     // Check if onboarding already exists for this contract
-    const existing = await this.onboardingModel.findOne({
+    const existingByContract = await this.onboardingModel.findOne({
       contractId: new Types.ObjectId(contractId),
     }).exec();
 
-    if (existing) {
-      return existing;
+    if (existingByContract) {
+      return existingByContract;
+    }
+
+    // Also check if onboarding already exists for this employee (prevent duplicates)
+    const existingByEmployee = await this.onboardingModel.findOne({
+      employeeId: new Types.ObjectId(candidateId),
+    }).exec();
+
+    if (existingByEmployee) {
+      console.log(`[ONBOARDING] Employee ${candidateId} already has an onboarding record. Returning existing.`);
+      return existingByEmployee;
     }
 
     // Get contract details for start date
@@ -499,11 +509,40 @@ export class OnboardingService {
   }
 
   /**
-   * Get all onboardings
+   * Get all onboardings with employee details
    */
   async getAllOnboardings(): Promise<OnboardingTrackerDto[]> {
     const onboardings = await this.onboardingModel.find().exec();
-    return Promise.all(onboardings.map((o) => this.mapToTrackerDto(o)));
+
+    // Get all unique employee IDs
+    const employeeIds = [...new Set(onboardings.map(o => o.employeeId.toString()))];
+
+    // Fetch all employee profiles in one query
+    const employeeProfiles = await this.employeeProfileModel.find({
+      _id: { $in: employeeIds.map(id => new Types.ObjectId(id)) }
+    }).exec();
+
+    // Create a lookup map for quick access
+    const employeeMap = new Map<string, { name: string; number: string }>();
+    for (const profile of employeeProfiles) {
+      const fullName = profile.fullName ||
+        `${profile.firstName || ''} ${profile.middleName || ''} ${profile.lastName || ''}`.trim();
+      employeeMap.set(profile._id.toString(), {
+        name: fullName || 'Unknown',
+        number: profile.employeeNumber || profile._id.toString().slice(-8).toUpperCase()
+      });
+    }
+
+    // Map onboardings with employee details
+    return onboardings.map((o) => {
+      const dto = this.mapToTrackerDto(o);
+      const employeeDetails = employeeMap.get(o.employeeId.toString());
+      if (employeeDetails) {
+        dto.employeeName = employeeDetails.name;
+        dto.employeeNumber = employeeDetails.number;
+      }
+      return dto;
+    });
   }
 
   /**
@@ -727,6 +766,75 @@ export class OnboardingService {
       uploadedAt: doc.uploadedAt,
       verificationStatus: 'PENDING',
     };
+  }
+
+  /**
+   * Get all documents for an onboarding
+   * Used by HR to view documents uploaded by new hires
+   */
+  async getDocumentsByOnboarding(onboardingId: string): Promise<DocumentRecordDto[]> {
+    const onboarding = await this.onboardingModel.findById(onboardingId).exec();
+    if (!onboarding) {
+      throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
+    }
+
+    // Get all documents where ownerId matches the employee in this onboarding
+    const documents = await this.documentModel.find({
+      ownerId: onboarding.employeeId,
+    }).exec();
+
+    // Also get documents linked to tasks
+    const taskDocIds = onboarding.tasks
+      .filter(t => t.documentId)
+      .map(t => t.documentId);
+
+    const taskDocuments = await this.documentModel.find({
+      _id: { $in: taskDocIds }
+    }).exec();
+
+    // Combine and deduplicate
+    const allDocs = [...documents, ...taskDocuments];
+    const uniqueDocs = allDocs.reduce((acc, doc) => {
+      const id = doc._id.toString();
+      if (!acc.has(id)) {
+        acc.set(id, doc);
+      }
+      return acc;
+    }, new Map());
+
+    return Array.from(uniqueDocs.values()).map(doc => {
+      // Parse verification status if present
+      let verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' = 'PENDING';
+      let verifiedBy: string | undefined;
+      let verifiedAt: Date | undefined;
+      let rejectionReason: string | undefined;
+
+      if (doc.filePath.startsWith(this.VERIFICATION_PREFIX)) {
+        try {
+          const prefixEnd = doc.filePath.indexOf('::');
+          const jsonStr = doc.filePath.substring(this.VERIFICATION_PREFIX.length, prefixEnd);
+          const verification = JSON.parse(jsonStr);
+          verificationStatus = (verification.verificationStatus || 'PENDING') as 'PENDING' | 'VERIFIED' | 'REJECTED';
+          verifiedBy = verification.verifiedBy;
+          verifiedAt = verification.verifiedAt ? new Date(verification.verifiedAt) : undefined;
+          rejectionReason = verification.rejectionReason;
+        } catch (e) {
+          // Ignore parse errors
+        }
+      }
+
+      return {
+        documentId: doc._id.toString(),
+        documentType: doc.type,
+        documentName: doc.filePath.split('/').pop() || 'Document',
+        filePath: doc.filePath,
+        uploadedAt: doc.uploadedAt,
+        verificationStatus,
+        verifiedBy,
+        verifiedAt,
+        rejectionReason,
+      };
+    });
   }
 
   /**

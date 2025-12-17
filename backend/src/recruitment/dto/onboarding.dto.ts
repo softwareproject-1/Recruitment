@@ -15,14 +15,14 @@
  */
 
 import { OnboardingTaskStatus } from '../enums/onboarding-task-status.enum';
-import { 
-  IsString, 
-  IsNotEmpty, 
-  IsOptional, 
-  IsBoolean, 
-  IsArray, 
-  IsNumber, 
-  ValidateNested, 
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsBoolean,
+  IsArray,
+  IsNumber,
+  ValidateNested,
   ArrayMinSize,
   IsDate
 } from 'class-validator';
@@ -399,6 +399,11 @@ export class OnboardingTrackerDto {
    * Employee/Candidate name
    */
   employeeName?: string;
+
+  /**
+   * Employee Number (for display)
+   */
+  employeeNumber?: string;
 
   /**
    * All tasks

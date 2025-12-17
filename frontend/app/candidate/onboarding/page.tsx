@@ -69,7 +69,7 @@ export default function CandidateOnboardingPage() {
     documents: true,
   });
   const [uploadingTask, setUploadingTask] = useState<number | null>(null);
-  const [uploadUrl, setUploadUrl] = useState('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [finalizing, setFinalizing] = useState(false);
   const [finalizationResult, setFinalizationResult] = useState<{
@@ -151,33 +151,33 @@ export default function CandidateOnboardingPage() {
   // Upload document for a task
   const handleUploadDocument = async (taskIndex: number) => {
     const id = onboarding?.onboardingId || onboarding?._id;
-    console.log('[DEBUG] handleUploadDocument called', { onboardingId: id, uploadUrl, taskIndex });
-    if (!id || !uploadUrl.trim()) {
-      console.log('[DEBUG] handleUploadDocument - validation failed', { hasId: !!id, urlTrimmed: uploadUrl.trim() });
-      setError('Please enter a valid document URL');
+    console.log('[DEBUG] handleUploadDocument called', { onboardingId: id, hasFile: !!uploadFile, taskIndex });
+    if (!id || !uploadFile) {
+      console.log('[DEBUG] handleUploadDocument - validation failed', { hasId: !!id, hasFile: !!uploadFile });
+      setError('Please select a file to upload');
       return;
     }
 
     try {
-      console.log('[DEBUG] Calling documents.upload API...');
-      // Upload the document
-      const uploadResult = await onboardingApi.documents.upload({
-        onboardingId: id,
-        documentType: 'OTHER',
-        filePath: uploadUrl,
-        documentName: `Document for task ${taskIndex + 1}`,
-      });
-      console.log('[DEBUG] documents.upload success:', uploadResult);
+      console.log('[DEBUG] Calling documents.uploadFile API...');
+      // Upload the actual file
+      const uploadResult = await onboardingApi.documents.uploadFile(
+        uploadFile,
+        id,
+        'OTHER',
+        uploadFile.name
+      );
+      console.log('[DEBUG] documents.uploadFile success:', uploadResult);
 
       console.log('[DEBUG] Calling completeTask API...');
       // Also mark the task as complete
       await onboardingApi.tracker.completeTask(id, taskIndex, {
-        notes: `Document uploaded: ${uploadUrl}`,
+        notes: `Document uploaded: ${uploadFile.name}`,
       });
       console.log('[DEBUG] completeTask success');
 
       setSuccessMessage('Document uploaded and task completed!');
-      setUploadUrl('');
+      setUploadFile(null);
       setUploadingTask(null);
       setTimeout(() => setSuccessMessage(null), 3000);
       fetchOnboardingData();
@@ -544,29 +544,36 @@ export default function CandidateOnboardingPage() {
                                     task.name.toLowerCase().includes('upload') ? (
                                     <>
                                       {uploadingTask === task.index ? (
-                                        <div className="flex gap-2">
+                                        <div className="flex flex-col gap-2">
                                           <input
-                                            type="text"
-                                            placeholder="Enter document URL"
-                                            value={uploadUrl}
-                                            onChange={(e) => setUploadUrl(e.target.value)}
-                                            className="text-xs px-2 py-1 border border-slate-300 rounded"
+                                            type="file"
+                                            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                                            onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                                            className="text-xs"
                                           />
-                                          <button
-                                            onClick={() => handleUploadDocument(task.index)}
-                                            className="text-xs px-2 py-1 bg-green-500 text-white rounded hover:bg-green-600"
-                                          >
-                                            Submit
-                                          </button>
-                                          <button
-                                            onClick={() => {
-                                              setUploadingTask(null);
-                                              setUploadUrl('');
-                                            }}
-                                            className="text-xs px-2 py-1 bg-slate-200 text-slate-600 rounded hover:bg-slate-300"
-                                          >
-                                            Cancel
-                                          </button>
+                                          {uploadFile && (
+                                            <span className="text-xs text-slate-500">
+                                              Selected: {uploadFile.name}
+                                            </span>
+                                          )}
+                                          <div className="flex gap-2">
+                                            <button
+                                              onClick={() => handleUploadDocument(task.index)}
+                                              disabled={!uploadFile}
+                                              className={`text-xs px-2 py-1 rounded ${uploadFile ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                                            >
+                                              Upload
+                                            </button>
+                                            <button
+                                              onClick={() => {
+                                                setUploadingTask(null);
+                                                setUploadFile(null);
+                                              }}
+                                              className="text-xs px-2 py-1 bg-slate-200 text-slate-600 rounded hover:bg-slate-300"
+                                            >
+                                              Cancel
+                                            </button>
+                                          </div>
                                         </div>
                                       ) : (
                                         <button
