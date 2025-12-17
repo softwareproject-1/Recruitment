@@ -1,6 +1,6 @@
 /**
  * Role-Based Access Control Utility
- * Integrated from Milestone3 with Recruitment-specific features
+ * Based on SYSTEM_ROLES_ACCESS_MATRIX.txt
  * 
  * This file defines what each role can access in the frontend
  */
@@ -18,7 +18,6 @@ export enum SystemRole {
   LEGAL_POLICY_ADMIN = 'Legal & Policy Admin',
   FINANCE_STAFF = 'Finance Staff',
   JOB_CANDIDATE = 'Job Candidate',
-  NEW_HIRE = 'New Hire',
 }
 
 // Normalize role name (case-insensitive matching)
@@ -47,32 +46,31 @@ export const hasAllRoles = (userRoles: string[] | undefined, roles: (SystemRole 
 };
 
 // Role-based access configuration
-export const roleAccess: Record<string, RoleAccessConfig> = {
+export const roleAccess = {
   // System Admin - Full access
   [SystemRole.SYSTEM_ADMIN]: {
     routes: [
-      '/',
       '/admin',
       '/admin/employee-profile',
+      '/employee/profile',
       '/admin/employee-profile/change-requests',
       '/admin/organization-structure',
       '/admin/organization-structure/departments',
       '/admin/organization-structure/positions',
-      '/employee-profile',
-      '/organization-structure',
       '/performance',
       '/performance/templates',
       '/performance/cycles',
       '/performance/disputes',
       '/hr-manager',
-      '/recruitment',
       '/time-management',
       '/leaves',
       '/payroll',
-      '/payroll-tracking',
+      '/recruitment',
     ],
     features: {
       viewAllEmployees: true,
+      viewOwnProfile: true,
+      editOwnProfile: true,
       createEmployee: true,
       editEmployee: true,
       deleteEmployee: true,
@@ -94,19 +92,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       resolveDisputes: true,
       archiveEmployees: true,
       viewPayroll: true,
-      // Recruitment features
       manageRecruitment: true,
-      viewCandidates: true,
-      createCandidate: true,
-      editCandidate: true,
-      manageJobPostings: true,
-      scheduleInterviews: true,
-      manageOffers: true,
-      manageOnboarding: true,
-      manageOffboarding: true,
-      viewRecruitmentAnalytics: true,
-      manageHiringStages: true,
-      manageReferrals: true,
     },
     defaultRoute: '/admin',
   },
@@ -114,28 +100,35 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
   // HR Admin - High HR access
   [SystemRole.HR_ADMIN]: {
     routes: [
-      '/',
       '/admin/employee-profile',
+      '/employee/profile',
       '/admin/employee-profile/change-requests',
-      '/employee-profile',
       '/performance',
       '/performance/templates',
       '/performance/cycles',
       '/performance/disputes',
       '/hr-manager',
-      '/recruitment',
       '/time-management',
       '/leaves',
       '/payroll',
+      '/recruitment',
     ],
     features: {
       viewAllEmployees: true,
+      viewOwnProfile: true,
+      editOwnProfile: true,
       createEmployee: true,
       editEmployee: true,
       deleteEmployee: false,
-      assignRoles: true,
+      assignRoles: true, // HR roles only
       manageChangeRequests: true,
       approveChangeRequests: true,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
       createAppraisalTemplates: true,
       manageAppraisalCycles: true,
       deleteAssignments: true,
@@ -143,121 +136,139 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       evaluateEmployees: true,
       viewAllPerformance: true,
       resolveDisputes: true,
+      archiveEmployees: false,
       viewPayroll: true,
-      // Recruitment features
       manageRecruitment: true,
-      viewCandidates: true,
-      createCandidate: true,
-      editCandidate: true,
-      manageJobPostings: true,
-      scheduleInterviews: true,
-      manageOffers: true,
-      manageOnboarding: true,
-      manageOffboarding: true,
-      viewRecruitmentAnalytics: true,
-      manageHiringStages: true,
-      manageReferrals: true,
     },
-    defaultRoute: '/recruitment',
+    defaultRoute: '/hr-manager',
   },
 
   // HR Manager - Medium-High HR access
   [SystemRole.HR_MANAGER]: {
     routes: [
-      '/',
       '/hr-manager',
       '/admin/employee-profile',
+      '/employee/profile',
       '/admin/employee-profile/change-requests',
-      '/employee-profile',
       '/performance',
       '/performance/templates',
       '/performance/cycles',
       '/performance/disputes',
-      '/recruitment',
       '/time-management',
       '/leaves',
     ],
     features: {
-      viewAllEmployees: true,
+      viewAllEmployees: true, // Read-only
+      viewOwnProfile: true,
+      editOwnProfile: true,
       createEmployee: false,
       editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
       manageChangeRequests: true,
       approveChangeRequests: true,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
       createAppraisalTemplates: true,
       manageAppraisalCycles: true,
       resolveDisputes: true,
-      // Recruitment features
-      manageRecruitment: true,
-      viewCandidates: true,
-      createCandidate: true,
-      editCandidate: true,
-      manageJobPostings: true,
-      scheduleInterviews: true,
-      manageOffers: true,
-      manageOnboarding: true,
-      manageOffboarding: true,
-      viewRecruitmentAnalytics: true,
-      manageHiringStages: true,
-      manageReferrals: true,
+      archiveEmployees: false,
+      viewPayroll: false,
+      manageRecruitment: false,
     },
-    defaultRoute: '/recruitment',
+    defaultRoute: '/hr-manager',
   },
 
   // HR Employee - Medium HR access
   [SystemRole.HR_EMPLOYEE]: {
     routes: [
-      '/',
       '/admin/employee-profile',
-      '/admin/employee-profile/change-requests',
-      '/employee-profile',
+      '/employee/profile',
+      '/admin/employee-profile/change-requests', // Can process (data entry, not approval)
       '/performance',
-      '/performance/templates',
-      '/performance/cycles',
-      '/admin/organization-structure',
-      '/organization-structure',
-      '/recruitment',
+      '/performance/templates', // Can view templates
+      '/performance/cycles', // Can assist in setup
+      '/admin/organization-structure', // Can view organizational charts (read-only)
       '/time-management',
       '/leaves',
     ],
     features: {
       viewAllEmployees: true,
-      manageChangeRequests: true,
-      viewAppraisalTemplates: true,
-      assistAppraisalCycles: true,
-      viewPerformanceStatus: true,
-      viewOrganizationalCharts: true,
-      viewEmployeeQualifications: true,
-      generateBasicReports: true,
-      // Recruitment features - assist level
-      assistRecruitment: true,
-      viewCandidates: true,
-      scheduleInterviews: true,
-      viewOnboarding: true,
-      assistOnboarding: true,
+      viewOwnProfile: true,
+      editOwnProfile: true,
+      createEmployee: false,
+      editEmployee: false, // Cannot edit directly - must use change requests
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: true, // Can process change requests (data entry)
+      approveChangeRequests: false, // Cannot approve/reject
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      createAppraisalTemplates: false, // Cannot create, but can view
+      viewAppraisalTemplates: true, // Can view templates
+      manageAppraisalCycles: false, // Cannot manage, but can assist
+      assistAppraisalCycles: true, // Can assist in setup under HR Manager supervision
+      viewAllPerformance: false, // Cannot view detailed results
+      viewPerformanceStatus: true, // Can view evaluation status (not detailed results)
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: false,
+      manageRecruitment: false, // Cannot manage, but can assist
+      assistRecruitment: true, // Can assist in recruitment (data entry, scheduling)
+      viewOrganizationalCharts: true, // Can view organizational charts (read-only)
+      viewEmployeeQualifications: true, // Can view employee qualifications
+      generateBasicReports: true, // Can generate basic HR reports
     },
-    defaultRoute: '/employee-profile',
+    defaultRoute: '/admin/employee-profile',
   },
 
   // Department Head - Medium department access
   [SystemRole.DEPARTMENT_HEAD]: {
     routes: [
-      '/',
-      '/admin/employee-profile',
-      '/employee-profile',
+      '/admin/employee-profile', // View own profile and team members (non-sensitive)
+      '/employee/profile',
       '/performance',
       '/performance/cycles',
+      '/performance/cycles/*/evaluate',
       '/performance/team-results',
-      '/admin/organization-structure',
-      '/organization-structure',
+      '/admin/organization-structure', // View organizational structure (read-only)
       '/time-management',
       '/leaves',
     ],
     features: {
+      viewAllEmployees: false,
       viewTeamEmployees: true,
       viewOwnProfile: true,
-      viewOrganizationalCharts: true,
+      editOwnProfile: true,
+      createEmployee: false,
+      editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: true, // Read-only access
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
       evaluateEmployees: true,
       viewTeamPerformance: true,
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: false,
+      manageRecruitment: false,
     },
     defaultRoute: '/',
   },
@@ -265,173 +276,260 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
   // Department Employee - Low access (self-service)
   [SystemRole.DEPARTMENT_EMPLOYEE]: {
     routes: [
-      '/',
       '/performance',
-      '/performance/my-performance',
-      '/performance/disputes',
-      '/admin/employee-profile',
-      '/employee-profile',
-      '/admin/organization-structure',
-      '/organization-structure',
-      '/recruitment',
-      '/offboarding',
+      '/performance/my-performance', // View own performance
+      '/performance/disputes', // Can submit disputes
+      '/admin/employee-profile', // Can view own profile
+      '/employee/profile', // Self-service profile editing
+      '/admin/organization-structure', // View basic organizational structure (own position and department)
       '/time-management',
       '/leaves',
     ],
     features: {
+      viewAllEmployees: false,
       viewOwnProfile: true,
-      editOwnProfile: true,
-      submitChangeRequests: true,
-      viewOrganizationalCharts: true,
+      editOwnProfile: true, // Non-critical fields only
+      submitChangeRequests: true, // Can submit change requests for governed fields
+      createEmployee: false,
+      editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: true, // Basic view (own position and department)
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
       viewOwnPerformance: true,
       submitDisputes: true,
-      viewCandidates: false,
-      viewRecruitment: true,
-      viewOffboarding: true,
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: false,
+      manageRecruitment: false,
     },
     defaultRoute: '/',
   },
 
-  // Payroll Manager
+  // Payroll Manager - Medium-High payroll access
   [SystemRole.PAYROLL_MANAGER]: {
     routes: [
-      '/',
-      '/admin/employee-profile',
-      '/employee-profile',
-      '/admin/organization-structure',
-      '/organization-structure',
+      '/admin/employee-profile', // Payroll fields only
+      '/admin/employee-profile/[id]/edit', // Can edit employee payroll data
+      '/employee/profile', // Self-service profile editing
       '/payroll',
-      '/payroll-tracking',
     ],
     features: {
-      viewAllEmployees: true,
-      viewOrganizationalCharts: true,
+      viewAllEmployees: true, // Payroll fields only
+      viewOwnProfile: true,
+      editOwnProfile: true,
+      createEmployee: false,
+      editEmployee: true, // Can edit payroll data only (restricted in UI)
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: false, // Cannot manage organizational structure
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
+      viewAllPerformance: false,
+      resolveDisputes: false,
+      archiveEmployees: false,
       viewPayroll: true,
-      editPayroll: true,
+      editPayroll: true, // Can edit payroll data
+      manageRecruitment: false,
     },
-    defaultRoute: '/payroll',
+    defaultRoute: '/',
   },
 
-  // Payroll Specialist
+  // Payroll Specialist - Medium payroll access
   [SystemRole.PAYROLL_SPECIALIST]: {
     routes: [
-      '/',
-      '/admin/employee-profile',
-      '/employee-profile',
-      '/admin/organization-structure',
-      '/organization-structure',
-      '/payroll',
-      '/payroll-tracking',
+      '/admin/employee-profile', // Read-only payroll fields
+      '/employee/profile', // Self-service profile editing
+      '/payroll', // View-only payroll access
     ],
     features: {
-      viewAllEmployees: true,
-      viewOrganizationalCharts: true,
+      viewAllEmployees: true, // Payroll fields only
+      viewOwnProfile: true, // Can view own profile
+      editOwnProfile: true, // Can edit own profile (limited fields)
+      createEmployee: false,
+      editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: false,
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
+      viewAllPerformance: false,
+      resolveDisputes: false,
+      archiveEmployees: false,
       viewPayroll: true,
+      editPayroll: false, // Read-only
+      manageRecruitment: false,
     },
-    defaultRoute: '/payroll',
+    defaultRoute: '/admin/employee-profile',
   },
 
-  // Recruiter - Recruitment access
+  // Recruiter - Medium recruitment access
   [SystemRole.RECRUITER]: {
     routes: [
-      '/',
-      '/admin/employee-profile',
-      '/employee-profile',
-      '/admin/organization-structure',
-      '/organization-structure',
-      '/recruiter',
+      '/admin/employee-profile', // Candidates only
+      '/employee/profile', // Self-service profile editing
+      '/admin/organization-structure', // View organizational structure (to understand open positions)
+      '/recruiter', // Recruiter dashboard
       '/recruitment',
     ],
     features: {
+      viewAllEmployees: false,
+      viewOwnProfile: true,
+      editOwnProfile: true,
       viewCandidates: true,
       createCandidate: true,
       editCandidate: true,
-      viewOrganizationalCharts: true,
-      // Recruitment features
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: true, // Read-only to understand open positions
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
+      viewAllPerformance: false,
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: false,
       manageRecruitment: true,
-      manageJobPostings: true,
-      scheduleInterviews: true,
-      viewOnboarding: true,
-      assistOnboarding: true,
-      viewRecruitmentAnalytics: true,
-      manageReferrals: true,
     },
-    defaultRoute: '/recruitment',
+    defaultRoute: '/admin/employee-profile', // Direct to candidate management
   },
 
-  // Legal & Policy Admin
+  // Legal & Policy Admin - Medium legal/policy access
   [SystemRole.LEGAL_POLICY_ADMIN]: {
     routes: [
-      '/',
-      '/admin/employee-profile',
-      '/employee-profile',
-      '/admin/organization-structure',
-      '/organization-structure',
+      '/admin/employee-profile', // Read-only for compliance
+      '/employee/profile', // Self-service profile editing
+      '/admin/organization-structure', // View organizational structure (for compliance)
     ],
     features: {
-      viewAllEmployees: true,
-      viewOrganizationalCharts: true,
+      viewAllEmployees: true, // Compliance data only
+      viewOwnProfile: true,
+      editOwnProfile: true,
+      createEmployee: false,
+      editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: true, // Read-only for compliance
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
+      viewAllPerformance: false,
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: false,
+      manageRecruitment: false,
     },
     defaultRoute: '/',
   },
 
-  // Finance Staff
+  // Finance Staff - Medium finance access
   [SystemRole.FINANCE_STAFF]: {
     routes: [
-      '/',
-      '/admin/employee-profile',
-      '/employee-profile',
-      '/admin/organization-structure',
-      '/organization-structure',
-      '/payroll',
-      '/payroll-tracking',
+      '/admin/employee-profile', // Read-only finance fields
+      '/employee/profile', // Self-service profile editing
+      '/admin/organization-structure', // View organizational structure (for budget planning)
+      '/payroll', // Read-only payroll view
     ],
     features: {
-      viewAllEmployees: true,
-      viewOrganizationalCharts: true,
-      viewPayroll: true,
+      viewAllEmployees: true, // Finance fields only
+      viewOwnProfile: true,
+      editOwnProfile: true,
+      createEmployee: false,
+      editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      viewOrganizationalCharts: true, // Read-only for budget planning
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
+      viewAllPerformance: false,
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: true, // Read-only
+      editPayroll: false,
+      manageRecruitment: false,
     },
-    defaultRoute: '/payroll',
+    defaultRoute: '/',
   },
 
-  // Job Candidate - Candidate portal access
+  // Job Candidate - Lowest access
   [SystemRole.JOB_CANDIDATE]: {
     routes: [
       '/candidate',
       '/candidate/profile',
       '/candidate/applications',
-      '/candidate/onboarding',
     ],
     features: {
+      viewAllEmployees: false,
       viewOwnCandidateProfile: true,
       editOwnCandidateProfile: true,
-      viewApplicationStatus: true,
-      applyToJobs: true,
-      uploadDocuments: true,
-      viewOnboardingTasks: true,
-      completeOnboardingTasks: true,
-      uploadOnboardingDocuments: true,
-      viewOnboardingProgress: true,
+      createEmployee: false,
+      editEmployee: false,
+      deleteEmployee: false,
+      assignRoles: false,
+      manageChangeRequests: false,
+      approveChangeRequests: false,
+      createDepartments: false,
+      editDepartments: false,
+      deleteDepartments: false,
+      createPositions: false,
+      editPositions: false,
+      deletePositions: false,
+      createAppraisalTemplates: false,
+      manageAppraisalCycles: false,
+      viewAllPerformance: false,
+      resolveDisputes: false,
+      archiveEmployees: false,
+      viewPayroll: false,
+      manageRecruitment: false,
     },
     defaultRoute: '/candidate',
-  },
-
-  // New Hire - Onboarding access
-  [SystemRole.NEW_HIRE]: {
-    routes: [
-      '/',
-      '/recruitment',
-      '/employee-profile',
-    ],
-    features: {
-      viewOwnProfile: true,
-      editOwnProfile: true,
-      viewOnboardingTasks: true,
-      completeOnboardingTasks: true,
-      uploadOnboardingDocuments: true,
-      viewOnboardingProgress: true,
-    },
-    defaultRoute: '/',
   },
 };
 
@@ -470,6 +568,14 @@ export const getRoleAccess = (role: SystemRole | string): RoleAccessConfig => {
     return roleAccess[matchingEnumValue];
   }
   
+  // Log warning for debugging
+  console.warn('getRoleAccess: Role not found in roleAccess config:', {
+    originalRole: role,
+    normalizedRole: normalizedRole,
+    availableRoles: Object.keys(roleAccess),
+    availableEnumValues: enumValues,
+  });
+  
   // Default to department employee access if role not found
   return roleAccess[SystemRole.DEPARTMENT_EMPLOYEE];
 };
@@ -477,6 +583,7 @@ export const getRoleAccess = (role: SystemRole | string): RoleAccessConfig => {
 // Get combined access for multiple roles (union of all permissions)
 export const getCombinedAccess = (userRoles: string[] | undefined): RoleAccessConfig => {
   if (!userRoles || userRoles.length === 0) {
+    console.log('getCombinedAccess: No roles provided, using default');
     return roleAccess[SystemRole.DEPARTMENT_EMPLOYEE];
   }
 
@@ -487,6 +594,7 @@ export const getCombinedAccess = (userRoles: string[] | undefined): RoleAccessCo
     .filter(role => role.length > 0);
 
   if (validRoles.length === 0) {
+    console.warn('getCombinedAccess: No valid roles found after filtering:', userRoles);
     return roleAccess[SystemRole.DEPARTMENT_EMPLOYEE];
   }
 
@@ -512,11 +620,8 @@ export const getCombinedAccess = (userRoles: string[] | undefined): RoleAccessCo
     SystemRole.SYSTEM_ADMIN,
     SystemRole.HR_ADMIN,
     SystemRole.HR_MANAGER,
-    SystemRole.RECRUITER,
     SystemRole.PAYROLL_MANAGER,
     SystemRole.DEPARTMENT_HEAD,
-    SystemRole.JOB_CANDIDATE,
-    SystemRole.NEW_HIRE,
   ];
 
   let defaultRoute = '/';
@@ -536,9 +641,25 @@ export const getCombinedAccess = (userRoles: string[] | undefined): RoleAccessCo
 
 // Check if user can access a route
 export const canAccessRoute = (userRoles: string[] | undefined, route: string): boolean => {
+  if (!userRoles || userRoles.length === 0) return false;
+  
   const access = getCombinedAccess(userRoles);
-  // Check exact match or prefix match
-  return access.routes.some(r => route === r || route.startsWith(r + '/'));
+  
+  // Check exact match first
+  if (access.routes.includes(route)) {
+    return true;
+  }
+  
+  // Check if route is a sub-route of any allowed route
+  // e.g., if user has access to /admin/organization-structure,
+  // they should have access to /admin/organization-structure/departments
+  for (const allowedRoute of access.routes) {
+    if (route.startsWith(allowedRoute + '/') || route === allowedRoute) {
+      return true;
+    }
+  }
+  
+  return false;
 };
 
 // Check if user has a specific feature
@@ -547,6 +668,7 @@ export const hasFeature = (userRoles: string[] | undefined, feature: string): bo
     return false;
   }
   
+  // Ensure roles is a proper array
   const validRoles = Array.isArray(userRoles) 
     ? userRoles.filter(role => role && typeof role === 'string').map(r => String(r).trim())
     : [];
@@ -556,7 +678,9 @@ export const hasFeature = (userRoles: string[] | undefined, feature: string): bo
   }
   
   const access = getCombinedAccess(validRoles);
-  return access.features?.[feature] === true;
+  const hasFeatureAccess = access.features?.[feature] === true;
+  
+  return hasFeatureAccess;
 };
 
 // Get default route for user based on their roles

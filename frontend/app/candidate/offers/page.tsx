@@ -1,17 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import RouteGuard from '../../../components/RouteGuard';
 import { CheckCircle, XCircle, Clock, FileText, PenLine, AlertCircle } from 'lucide-react';
 import { recruitmentApi } from '../../../services/api';
 import { Modal } from '../../../components/Modal';
 import { Offer } from '../../../lib/types';
+import axios from '../../../lib/axios';
 
 export default function CandidateOffersPage() {
   const { user } = useAuth();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [candidateProfileId, setCandidateProfileId] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [isResponseModalOpen, setIsResponseModalOpen] = useState(false);
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
@@ -20,30 +22,96 @@ export default function CandidateOffersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
+  // First, fetch the candidate profile ID for this user
   useEffect(() => {
-    if (user?.id) {
-      fetchOffers();
-    }
-  }, [user]);
+    const fetchCandidateProfile = async () => {
+      if (!user?.id) return;
+      
+      try {
+        // Get candidate profile linked to the employee profile (user.id is employee profile ID)
+        const response = await axios.get(`/employee-profile/candidates/by-employee-profile/${user.id}`);
+        
+        console.log('Candidate profile found:', response.data);
+        setCandidateProfileId(response.data._id);
+      } catch (error: any) {
+        console.error('Failed to fetch candidate profile:', error);
+        // If candidate profile doesn't exist, user might still see offers if userId matches
+        setCandidateProfileId(user.id); // Fallback to user.id for backwards compatibility
+      }
+    };
+    
+    fetchCandidateProfile();
+  }, [user?.id]);
 
-  const fetchOffers = async () => {
+  // Fetch offers function - defined with useCallback so it can be reused
+  const fetchOffers = useCallback(async () => {
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+    
     try {
       setLoading(true);
-      const response = await recruitmentApi.offers.getAll();
-      console.log('All offers:', response.data);
-      console.log('Current user ID:', user?.id);
       
-      // Filter offers for current candidate
-      // Note: candidateId is populated as an object with _id field
-      const candidateOffers = response.data.filter((offer: any) => {
-        if (!offer.candidateId) return false; // Skip if candidateId is null/undefined
+      // Fetch all offers
+      const offersResponse = await recruitmentApi.offers.getAll();
+      console.log('All offers:', offersResponse.data);
+      console.log('User ID:', user.id);
+      
+      // First try to get applications for this user to find their application IDs
+      let myApplicationIds: string[] = [];
+      try {
+        const appsResponse = await recruitmentApi.applications.getByCandidate(user.id);
+        myApplicationIds = appsResponse.data.map((app: any) => app._id);
+        console.log('My application IDs:', myApplicationIds);
+      } catch (err) {
+        console.log('Could not fetch applications by candidateId, trying fallback...');
+        // Fallback: fetch all and filter
+        try {
+          const allAppsResponse = await recruitmentApi.applications.getAll();
+          myApplicationIds = allAppsResponse.data
+            .filter((app: any) => {
+              const appCandidateId = typeof app.candidateId === 'object' && app.candidateId !== null
+                ? app.candidateId._id?.toString()
+                : app.candidateId?.toString();
+              return appCandidateId === user.id || 
+                     appCandidateId === candidateProfileId ||
+                     app.candidateId?._id === user.id;
+            })
+            .map((app: any) => app._id);
+          console.log('My application IDs (fallback):', myApplicationIds);
+        } catch (fallbackErr) {
+          console.log('Could not fetch applications:', fallbackErr);
+        }
+      }
+      
+      // Filter offers that belong to this candidate
+      const candidateOffers = offersResponse.data.filter((offer: any) => {
+        // Method 1: Match by applicationId
+        if (offer.applicationId && myApplicationIds.length > 0) {
+          const offerAppId = typeof offer.applicationId === 'object' && offer.applicationId !== null
+            ? offer.applicationId._id?.toString()
+            : offer.applicationId?.toString();
+          
+          if (myApplicationIds.includes(offerAppId)) {
+            console.log('Matched offer by applicationId:', offer._id);
+            return true;
+          }
+        }
         
-        const candidateId = typeof offer.candidateId === 'object' && offer.candidateId !== null
-          ? offer.candidateId._id?.toString() || offer.candidateId._id
-          : offer.candidateId?.toString();
-        const userId = user?.id?.toString();
-        console.log('Comparing candidateId:', candidateId, 'with userId:', userId);
-        return candidateId === userId;
+        // Method 2: Direct candidateId match with user.id
+        if (offer.candidateId) {
+          const offerCandidateId = typeof offer.candidateId === 'object' && offer.candidateId !== null
+            ? offer.candidateId._id?.toString()
+            : offer.candidateId?.toString();
+          
+          if (offerCandidateId === user.id || offerCandidateId === candidateProfileId) {
+            console.log('Matched offer by candidateId:', offer._id);
+            return true;
+          }
+        }
+        
+        return false;
       });
       
       console.log('Filtered offers for candidate:', candidateOffers);
@@ -54,7 +122,12 @@ export default function CandidateOffersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id, candidateProfileId]);
+
+  // Fetch offers when dependencies change
+  useEffect(() => {
+    fetchOffers();
+  }, [fetchOffers]);
 
   const handleAccept = (offer: Offer) => {
     setSelectedOffer(offer);
@@ -264,7 +337,14 @@ export default function CandidateOffersPage() {
                 </div>
 
                 {/* Actions */}
-                {offer.applicantResponse === 'pending' ? (
+                {offer.finalStatus !== 'approved' ? (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                    <p className="text-sm text-amber-800 flex items-center gap-2">
+                      <Clock className="w-4 h-4" />
+                      Awaiting HR approval. You'll be able to respond once the offer is approved.
+                    </p>
+                  </div>
+                ) : offer.applicantResponse === 'pending' ? (
                   <div className="flex gap-3">
                     <button
                       onClick={() => handleAccept(offer)}
