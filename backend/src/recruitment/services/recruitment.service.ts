@@ -88,7 +88,7 @@ export class RecruitmentService {
     @InjectModel(NotificationLog.name) private notificationLogModel: Model<NotificationLogDocument>,
     private readonly organizationStructureService: OrganizationStructureService,
     private readonly onboardingService: OnboardingService,
-  ) {}
+  ) { }
 
   // ==================== REC-003: Job Description Templates ====================
 
@@ -141,14 +141,14 @@ export class RecruitmentService {
   getStageProgressByName(stageName: string): { stage: string; progress: number; mappedTo: ApplicationStage } {
     const normalizedName = stageName.toLowerCase().trim();
     const mappedStage = this.stageNameMapping[normalizedName];
-    
+
     if (!mappedStage) {
       const validStages = Object.keys(this.stageNameMapping).join(', ');
       throw new NotFoundException(
         `Stage '${stageName}' not found. Valid stages: ${validStages}`
       );
     }
-    
+
     return {
       stage: stageName,
       progress: this.stageProgressMap[mappedStage],
@@ -212,11 +212,11 @@ export class RecruitmentService {
   async previewJobPosting(id: string): Promise<{ requisition: JobRequisitionDocument; template: JobTemplateDocument | null }> {
     const requisition = await this.getJobRequisitionById(id);
     let template: JobTemplateDocument | null = null;
-    
+
     if (requisition.templateId) {
       template = await this.jobTemplateModel.findById(requisition.templateId).exec();
     }
-    
+
     return { requisition, template };
   }
 
@@ -225,11 +225,11 @@ export class RecruitmentService {
     if (!requisition) {
       throw new NotFoundException(`Job requisition with ID ${id} not found`);
     }
-    
+
     if (requisition.publishStatus === 'published') {
       throw new BadRequestException('Job is already published');
     }
-    
+
     requisition.publishStatus = 'published';
     requisition.postingDate = new Date();
     return requisition.save();
@@ -240,7 +240,7 @@ export class RecruitmentService {
     if (!requisition) {
       throw new NotFoundException(`Job requisition with ID ${id} not found`);
     }
-    
+
     requisition.publishStatus = 'closed';
     return requisition.save();
   }
@@ -267,7 +267,7 @@ export class RecruitmentService {
       candidateId: new Types.ObjectId(dto.candidateId),
       requisitionId: new Types.ObjectId(dto.requisitionId),
     }).exec();
-    
+
     if (existingApplication) {
       throw new BadRequestException('Candidate has already applied for this position');
     }
@@ -301,7 +301,7 @@ export class RecruitmentService {
       .populate('candidateId')
       .populate('requisitionId')
       .exec();
-    
+
     // Helper function to extract candidateId string whether populated or not
     const getCandidateIdString = (candidateId: any): string | null => {
       if (!candidateId) return null;
@@ -310,23 +310,23 @@ export class RecruitmentService {
       // If not populated, candidateId is the ObjectId directly
       return candidateId.toString();
     };
-    
+
     // REC-030: Check which applications are referrals
     const candidateIdStrings = applications
       .map(app => getCandidateIdString(app.candidateId))
       .filter((id): id is string => id != null);
-    
+
     // Convert to ObjectIds for the query
     const candidateObjectIds = candidateIdStrings.map(id => new Types.ObjectId(id));
-    
+
     const referrals = await this.referralModel
       .find({ candidateId: { $in: candidateObjectIds } })
       .exec();
-    
+
     const referredCandidateIds = new Set(
       referrals.map(ref => ref.candidateId.toString())
     );
-    
+
     // Mark applications as referrals - add isReferral property dynamically
     return applications.map(app => {
       const appObj: any = app.toObject();
@@ -396,8 +396,8 @@ export class RecruitmentService {
       .exec();
   }
 
-  async getApplicationProgress(applicationId: string): Promise<{ 
-    stage: ApplicationStage; 
+  async getApplicationProgress(applicationId: string): Promise<{
+    stage: ApplicationStage;
     progress: number;
     status: ApplicationStatus;
     stagesCompleted: ApplicationStage[];
@@ -406,7 +406,7 @@ export class RecruitmentService {
     const application = await this.getApplicationById(applicationId);
     const allStages = this.getAllStagesWithProgress();
     const currentStageIndex = allStages.findIndex(s => s.stage === application.currentStage);
-    
+
     return {
       stage: application.currentStage,
       progress: this.getStageProgress(application.currentStage),
@@ -531,7 +531,7 @@ export class RecruitmentService {
     const interview = await this.interviewModel
       .findByIdAndUpdate(id, updateData, { new: true })
       .exec();
-    
+
     if (!interview) {
       throw new NotFoundException(`Interview with ID ${id} not found`);
     }
@@ -627,7 +627,7 @@ export class RecruitmentService {
   async getAverageInterviewScore(interviewId: string): Promise<number> {
     const feedback = await this.getInterviewFeedback(interviewId);
     if (feedback.length === 0) return 0;
-    
+
     const totalScore = feedback.reduce((sum, f) => sum + f.score, 0);
     return Math.round((totalScore / feedback.length) * 100) / 100;
   }
@@ -737,7 +737,7 @@ export class RecruitmentService {
     progress: Awaited<ReturnType<typeof this.getRecruitmentProgress>>;
   }>> {
     const requisitions = await this.jobRequisitionModel.find().populate('templateId').exec();
-    
+
     const progressList = await Promise.all(
       requisitions.map(async (req) => ({
         requisitionId: req._id.toString(),
@@ -1239,12 +1239,39 @@ export class RecruitmentService {
       .exec();
   }
 
-  async getAllContracts(): Promise<ContractDocument[]> {
-    return this.contractModel
+  async getAllContracts(): Promise<any[]> {
+    const contracts = await this.contractModel
       .find()
-      .populate('offerId')
+      .populate({
+        path: 'offerId',
+        populate: {
+          path: 'candidateId',
+          model: 'Candidate',
+        },
+      })
       .sort({ createdAt: -1 })
       .exec();
+
+    // Map contracts to include candidate name
+    return contracts.map((contract) => {
+      const offer = contract.offerId as any;
+      const candidate = offer?.candidateId;
+      return {
+        _id: contract._id,
+        contractId: contract._id?.toString(),
+        offerId: offer?._id?.toString(),
+        candidateId: candidate?._id?.toString(),
+        candidateName: candidate ? `${candidate.firstName} ${candidate.lastName}` : 'Unknown',
+        role: contract.role || offer?.role || 'N/A',
+        grossSalary: contract.grossSalary,
+        signingBonus: contract.signingBonus,
+        benefits: contract.benefits,
+        acceptanceDate: contract.acceptanceDate,
+        employeeSignedAt: contract.employeeSignedAt,
+        employerSignedAt: contract.employerSignedAt,
+        isFullySigned: !!(contract.employeeSignedAt && contract.employerSignedAt),
+      };
+    });
   }
 
   // ==================== Private Helper Methods ====================
@@ -1406,7 +1433,7 @@ export class InterviewStatusService {
 
     @InjectModel(Interview.name)
     private interviewModel: Model<Interview>,
-  ) {}
+  ) { }
 
   async getInterviewerStatus(employeeId: string) {
     const id = new Types.ObjectId(employeeId);

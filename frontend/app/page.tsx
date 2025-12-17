@@ -1,14 +1,17 @@
 'use client'
 
-import {
-  Users,
-  Building2,
-  TrendingUp,
-  DollarSign,
-  Calendar,
-  Clock,
-  UserPlus,
-  FileText
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '../context/AuthContext';
+import { 
+  Users, 
+  Building2, 
+  TrendingUp, 
+  DollarSign, 
+  Calendar, 
+  Clock, 
+  UserPlus, 
+  FileText 
 } from 'lucide-react';
 
 interface MetricCardProps {
@@ -92,6 +95,35 @@ function TaskItem({ title, dueDate, priority }: TaskItemProps) {
 }
 
 export default function Dashboard() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  // Redirect candidates to the candidate portal
+  useEffect(() => {
+    if (!loading && user) {
+      const isCandidate = user.roles?.some(
+        (r: string) => r.toLowerCase() === 'job candidate'
+      );
+      if (isCandidate) {
+        router.replace('/candidate');
+      }
+    }
+  }, [user, loading, router]);
+
+  // Show loading state while checking
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
+  // Don't render for candidates (they will be redirected)
+  if (user?.roles?.some((r: string) => r.toLowerCase() === 'job candidate')) {
+    return null;
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}

@@ -257,7 +257,7 @@ export default function Recruitment() {
   };
 
   // Onboarding States
-  const [onboardingTab, setOnboardingTab] = useState<'tracker' | 'templates' | 'documents' | 'resources'>('tracker');
+  const [onboardingTab, setOnboardingTab] = useState<'tracker' | 'templates' | 'documents' | 'resources' | 'contracts'>('tracker');
   const [onboardings, setOnboardings] = useState<OnboardingTracker[]>([]);
   const [selectedOnboarding, setSelectedOnboarding] = useState<OnboardingTracker | null>(null);
   const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>([]);
@@ -265,6 +265,18 @@ export default function Recruitment() {
   const [provisioning, setProvisioning] = useState<SystemProvisioning | null>(null);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [allReservations, setAllReservations] = useState<any>(null);
+
+  // ONB-002: Contracts & Employee Profile Creation
+  const [signedContracts, setSignedContracts] = useState<any[]>([]);
+  const [selectedContract, setSelectedContract] = useState<any | null>(null);
+  const [isContractDetailsModalOpen, setIsContractDetailsModalOpen] = useState(false);
+  const [isCreateEmployeeModalOpen, setIsCreateEmployeeModalOpen] = useState(false);
+  const [createEmployeeForm, setCreateEmployeeForm] = useState({
+    department: '',
+    position: '',
+    startDate: new Date().toISOString().split('T')[0],
+    managerId: '',
+  });
 
   // Onboarding Modals
   const [isCreateTemplateModalOpen, setIsCreateTemplateModalOpen] = useState(false);
@@ -2257,6 +2269,7 @@ export default function Recruitment() {
                   { key: 'templates', label: 'Templates', icon: FileText },
                   { key: 'documents', label: 'Documents', icon: FileText },
                   { key: 'resources', label: 'Resources', icon: Package },
+                  { key: 'contracts', label: 'Contracts (ONB-002)', icon: Briefcase },
                 ].map(({ key, label, icon: Icon }) => (
                   <button
                     key={key}
@@ -2792,6 +2805,106 @@ export default function Recruitment() {
                       </div>
                     </div>
                   )}
+                </div>
+              </Card>
+            )}
+
+            {/* ========== CONTRACTS TAB (ONB-002) ========== */}
+            {onboardingTab === 'contracts' && (
+              <Card title="Signed Contracts & Employee Profile Creation (ONB-002)">
+                <div className="space-y-4">
+                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <p className="text-blue-800 text-sm">
+                      <strong>ONB-002:</strong> Access signed contract details and create employee profiles from accepted offers.
+                      Select a contract below to view details or create an employee profile.
+                    </p>
+                  </div>
+
+                  {/* Contracts Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="border-b border-slate-200">
+                          <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Candidate</th>
+                          <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Role</th>
+                          <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Salary</th>
+                          <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Signed</th>
+                          <th className="text-left py-3 px-4 text-sm font-medium text-slate-600">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {signedContracts.length > 0 ? (
+                          signedContracts.map((contract) => (
+                            <tr key={contract.contractId || contract._id} className="border-b border-slate-100 hover:bg-slate-50">
+                              <td className="py-3 px-4">
+                                <p className="font-medium text-slate-900">{contract.candidateName || 'Unknown'}</p>
+                                <p className="text-xs text-slate-500">ID: {(contract.candidateId || '').slice(-8).toUpperCase()}</p>
+                              </td>
+                              <td className="py-3 px-4 text-slate-600">{contract.role || 'N/A'}</td>
+                              <td className="py-3 px-4 text-slate-600">
+                                ${contract.grossSalary?.toLocaleString() || 'N/A'}
+                              </td>
+                              <td className="py-3 px-4">
+                                <StatusBadge status={contract.isFullySigned ? 'Signed' : 'Pending'} />
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => {
+                                      setSelectedContract(contract);
+                                      setIsContractDetailsModalOpen(true);
+                                    }}
+                                    className="px-3 py-1.5 text-sm bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 flex items-center gap-1"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    View
+                                  </button>
+                                  {contract.isFullySigned && (
+                                    <button
+                                      onClick={() => {
+                                        setSelectedContract(contract);
+                                        setIsCreateEmployeeModalOpen(true);
+                                      }}
+                                      className="px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1"
+                                    >
+                                      <UserPlus className="w-3 h-3" />
+                                      Create Employee
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-500">
+                              <Briefcase className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                              <p>No signed contracts found.</p>
+                              <p className="text-sm text-slate-400">Contracts appear here after offers are accepted and signed.</p>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Refresh Button */}
+                  <div className="flex justify-end">
+                    <button
+                      onClick={async () => {
+                        try {
+                          const response = await recruitmentApi.contracts.getAll();
+                          setSignedContracts(response.data || []);
+                        } catch (err) {
+                          console.error('Failed to fetch contracts:', err);
+                        }
+                      }}
+                      className="px-4 py-2 text-slate-600 hover:text-slate-900 border border-slate-300 rounded-lg hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      Refresh Contracts
+                    </button>
+                  </div>
                 </div>
               </Card>
             )}
@@ -4879,6 +4992,198 @@ export default function Recruitment() {
                 className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50"
               >
                 Provision Access
+              </button>
+            </div>
+          </div>
+        </Modal>
+
+        {/* ONB-002: Contract Details Modal */}
+        <Modal
+          isOpen={isContractDetailsModalOpen}
+          onClose={() => setIsContractDetailsModalOpen(false)}
+          title="Contract Details (ONB-002)"
+        >
+          {selectedContract && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm text-slate-500">Contract ID</p>
+                  <p className="font-medium">{selectedContract.contractId || selectedContract._id}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-slate-500">Candidate ID</p>
+                  <p className="font-medium">{selectedContract.candidateId?.slice(-8).toUpperCase()}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-slate-500">Role</p>
+                  <p className="font-medium">{selectedContract.role || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-slate-500">Gross Salary</p>
+                  <p className="font-medium text-green-600">${selectedContract.grossSalary?.toLocaleString() || 'N/A'}</p>
+                </div>
+                {selectedContract.signingBonus > 0 && (
+                  <div>
+                    <p className="text-sm text-slate-500">Signing Bonus</p>
+                    <p className="font-medium text-amber-600">${selectedContract.signingBonus?.toLocaleString()}</p>
+                  </div>
+                )}
+                <div>
+                  <p className="text-sm text-slate-500">Benefits</p>
+                  <p className="font-medium">{selectedContract.benefits || 'Standard'}</p>
+                </div>
+              </div>
+
+              <div className="border-t pt-4">
+                <h4 className="font-semibold mb-2">Signature Status</h4>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex items-center gap-2">
+                    {selectedContract.employeeSignedAt ? (
+                      <CheckCircle2 className="w-5 h-5 text-green-500" />
+                    ) : (
+                      <XCircle className="w-5 h-5 text-slate-300" />
+                    )}
+                    <span>Employee Signed: {selectedContract.employeeSignedAt ? new Date(selectedContract.employeeSignedAt).toLocaleDateString() : 'Pending'}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedContract.employerSignedAt ? (
+                      <CheckCircle2 className="w-5 h-5 text-green-500" />
+                    ) : (
+                      <XCircle className="w-5 h-5 text-slate-300" />
+                    )}
+                    <span>Employer Signed: {selectedContract.employerSignedAt ? new Date(selectedContract.employerSignedAt).toLocaleDateString() : 'Pending'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t">
+                <button
+                  onClick={() => setIsContractDetailsModalOpen(false)}
+                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                {selectedContract.isFullySigned && (
+                  <button
+                    onClick={() => {
+                      setIsContractDetailsModalOpen(false);
+                      setIsCreateEmployeeModalOpen(true);
+                    }}
+                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Create Employee Profile
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        {/* ONB-002: Create Employee Profile Modal */}
+        <Modal
+          isOpen={isCreateEmployeeModalOpen}
+          onClose={() => setIsCreateEmployeeModalOpen(false)}
+          title="Create Employee Profile (ONB-002)"
+        >
+          <div className="space-y-4">
+            {selectedContract && (
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg mb-4">
+                <p className="text-blue-800 text-sm">
+                  Creating employee profile from contract: <strong>{selectedContract.role}</strong>
+                </p>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Department</label>
+              <input
+                type="text"
+                value={createEmployeeForm.department}
+                onChange={(e) => setCreateEmployeeForm({ ...createEmployeeForm, department: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., Engineering"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Position</label>
+              <input
+                type="text"
+                value={createEmployeeForm.position}
+                onChange={(e) => setCreateEmployeeForm({ ...createEmployeeForm, position: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., Software Engineer"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={createEmployeeForm.startDate}
+                onChange={(e) => setCreateEmployeeForm({ ...createEmployeeForm, startDate: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Manager ID (Optional)</label>
+              <input
+                type="text"
+                value={createEmployeeForm.managerId}
+                onChange={(e) => setCreateEmployeeForm({ ...createEmployeeForm, managerId: e.target.value })}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="Leave empty if unknown"
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 border-t">
+              <button
+                onClick={() => {
+                  setIsCreateEmployeeModalOpen(false);
+                  setCreateEmployeeForm({
+                    department: '',
+                    position: '',
+                    startDate: new Date().toISOString().split('T')[0],
+                    managerId: '',
+                  });
+                }}
+                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  if (!selectedContract) return;
+                  try {
+                    const contractId = selectedContract.contractId || selectedContract._id;
+                    await onboardingApi.contracts.createEmployee(contractId, {
+                      department: createEmployeeForm.department,
+                      position: createEmployeeForm.position,
+                      startDate: createEmployeeForm.startDate,
+                      managerId: createEmployeeForm.managerId || undefined,
+                    });
+                    alert('Employee profile created successfully!');
+                    setIsCreateEmployeeModalOpen(false);
+                    setCreateEmployeeForm({
+                      department: '',
+                      position: '',
+                      startDate: new Date().toISOString().split('T')[0],
+                      managerId: '',
+                    });
+                    // Refresh contracts
+                    const response = await recruitmentApi.contracts.getAll();
+                    setSignedContracts(response.data || []);
+                  } catch (err: any) {
+                    alert(err.response?.data?.message || 'Failed to create employee profile');
+                  }
+                }}
+                disabled={!createEmployeeForm.department || !createEmployeeForm.position}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
+              >
+                <UserPlus className="w-4 h-4" />
+                Create Employee
               </button>
             </div>
           </div>
