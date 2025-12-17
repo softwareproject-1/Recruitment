@@ -703,7 +703,9 @@ export const offboardingApi = {
     
     addEquipment: (checklistId: string, data: {
       name: string;
-    }) => axios.post(`/recruitment/offboarding/checklist/${checklistId}/equipment`, data),
+    }) => axios.post(`/recruitment/offboarding/checklist/${checklistId}/equipment`, { 
+      equipment: [{ name: data.name }] 
+    }),
     
     updateEquipmentReturn: (checklistId: string, data: {
       equipmentId: string;

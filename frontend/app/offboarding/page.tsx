@@ -12,6 +12,7 @@ import {
   Package, 
   RefreshCw,
   ClipboardCheck,
+  ClipboardList,
   DollarSign,
   AlertTriangle,
   CheckCircle2,
@@ -48,6 +49,7 @@ import { ClearanceChecklistView } from './components/ClearanceChecklistView';
 import { AccessRevocationPanel } from './components/AccessRevocationPanel';
 import { SettlementSummary } from './components/SettlementSummary';
 import { ExitInterviewScheduler } from './components/ExitInterviewScheduler';
+import { OffboardingChecklistManager } from './components/OffboardingChecklistManager';
 
 // Helper function to get status color
 function getStatusColor(status: TerminationStatus): string {
@@ -97,7 +99,7 @@ export default function Offboarding() {
   const isHR = isHRManager() || isHREmployee() || isSystemAdmin();
   
   // Tab state
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'terminations' | 'resignations' | 'approvals' | 'clearance' | 'exit-interview' | 'settlement'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'terminations' | 'resignations' | 'approvals' | 'clearance' | 'checklist' | 'exit-interview' | 'settlement'>('dashboard');
   
   // Data states
   const [pendingTerminations, setPendingTerminations] = useState<TerminationRequest[]>([]);
@@ -262,6 +264,7 @@ export default function Offboarding() {
     { id: 'resignations', label: 'My Resignations', icon: <FileText className="w-4 h-4" /> },
     ...(isHR ? [{ id: 'approvals', label: 'Pending Approvals', icon: <Clock className="w-4 h-4" /> }] : []),
     ...(isHR ? [{ id: 'clearance', label: 'Clearance', icon: <CheckCircle2 className="w-4 h-4" /> }] : []),
+    ...(isHR ? [{ id: 'checklist', label: 'Checklist', icon: <ClipboardList className="w-4 h-4" /> }] : []),
     ...(isHR ? [{ id: 'exit-interview', label: 'Exit Interview', icon: <MessageSquare className="w-4 h-4" /> }] : []),
     ...(isHR ? [{ id: 'settlement', label: 'Settlement', icon: <DollarSign className="w-4 h-4" /> }] : []),
   ];
@@ -901,6 +904,20 @@ export default function Offboarding() {
             )}
           </Card>
         </div>
+      )}
+
+      {/* Checklist Tab (HR Only) */}
+      {currentTab === 'checklist' && isHR && (
+        <OffboardingChecklistManager
+          approvedTerminations={pendingTerminations.filter(t => t.status === TerminationStatus.APPROVED)}
+          userId={user?.id || ''}
+          onRefresh={refreshData}
+          onSuccess={(msg) => {
+            setSuccessMessage(msg);
+            setTimeout(() => setSuccessMessage(null), 3000);
+          }}
+          onError={(msg) => setError(msg)}
+        />
       )}
 
       {/* Settlement Tab (HR Only) - OFF-013 */}

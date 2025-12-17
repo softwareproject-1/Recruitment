@@ -6,3 +6,4 @@ export { ClearanceChecklistView } from './ClearanceChecklistView';
 export { AccessRevocationPanel } from './AccessRevocationPanel';
 export { SettlementSummary } from './SettlementSummary';
 export { ExitInterviewScheduler } from './ExitInterviewScheduler';
+export { OffboardingChecklistManager } from './OffboardingChecklistManager';
