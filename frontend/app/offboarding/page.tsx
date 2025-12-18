@@ -499,6 +499,10 @@ export default function Offboarding() {
               await loadChecklist(termination._id);
               setIsClearanceModalOpen(true);
             }}
+            onRevokeAccess={(termination) => {
+              setSelectedTermination(termination);
+              setIsAccessModalOpen(true);
+            }}
             onProcessSettlement={(termination) => {
               setSelectedTermination(termination);
               setIsSettlementModalOpen(true);
