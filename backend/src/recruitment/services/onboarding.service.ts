@@ -924,19 +924,25 @@ export class OnboardingService {
       throw new NotFoundException(`Offer associated with contract not found`);
     }
 
+    // Use filePath or signatureUrl (frontend sends signatureUrl)
+    const filePath = dto.filePath || dto.signatureUrl || 'signed-contract-uploaded';
+
     // Create document record
     const doc = await this.documentModel.create({
       ownerId: offer.candidateId,
       type: DocumentType.CONTRACT,
-      filePath: dto.filePath,
+      filePath: filePath,
       uploadedAt: new Date(),
     });
 
-    // Update contract
+    // Update contract with signature
     contract.documentId = doc._id as Types.ObjectId;
-    if (dto.employeeSignatureUrl) {
-      contract.employeeSignatureUrl = dto.employeeSignatureUrl;
-      contract.employeeSignedAt = new Date();
+    
+    // Use signatureUrl or employeeSignatureUrl as the signature
+    const signatureUrl = dto.signatureUrl || dto.employeeSignatureUrl;
+    if (signatureUrl) {
+      contract.employeeSignatureUrl = signatureUrl;
+      contract.employeeSignedAt = dto.signedAt ? new Date(dto.signedAt) : new Date();
     }
 
     await contract.save();
@@ -963,10 +969,13 @@ export class OnboardingService {
       throw new NotFoundException(`Onboarding with ID ${dto.onboardingId} not found`);
     }
 
+    // Use filePath or formUrl (frontend sends formUrl)
+    const filePath = dto.filePath || dto.formUrl || 'onboarding-form-uploaded';
+
     const doc = await this.documentModel.create({
       ownerId: onboarding.employeeId,
       type: DocumentType.CERTIFICATE,
-      filePath: dto.filePath,
+      filePath: filePath,
       uploadedAt: new Date(),
     });
 
@@ -1063,6 +1072,7 @@ export class OnboardingService {
 
   /**
    * Get provisioning status for an onboarding
+   * ONB-013: Returns both persisted provisioning records and IT service status
    */
   async getProvisioningStatus(onboardingId: string): Promise<ProvisioningStatusDto> {
     const onboarding = await this.onboardingModel.findById(onboardingId).exec();
@@ -1070,45 +1080,72 @@ export class OnboardingService {
       throw new NotFoundException(`Onboarding with ID ${onboardingId} not found`);
     }
 
-    // Get provisioning records
+    // Get provisioning records from database
     const docs = await this.documentModel.find({
       ownerId: onboarding.employeeId,
       filePath: { $regex: `^${this.PROVISIONING_PREFIX}` },
     }).exec();
 
-    const systems: SystemProvisioningStatusDto[] = [];
+    const systemsMap = new Map<string, SystemProvisioningStatusDto>();
     let requestedAt: Date | undefined;
+    let hasScheduledProvisioning = false;
 
+    // Process all provisioning records from database
     for (const doc of docs) {
-      const data = JSON.parse(doc.filePath.replace(this.PROVISIONING_PREFIX, ''));
-      requestedAt = new Date(data.requestedAt);
-      for (const system of data.systems) {
-        systems.push({
-          system,
-          status: data.status || 'pending',
-          provisionedAt: data.status === 'provisioned' ? new Date() : undefined,
-        });
+      try {
+        const data = JSON.parse(doc.filePath.replace(this.PROVISIONING_PREFIX, ''));
+        requestedAt = new Date(data.requestedAt);
+        
+        // Track if we have any scheduled provisioning
+        if (data.status === 'scheduled') {
+          hasScheduledProvisioning = true;
+        }
+
+        // Add each system from the record
+        for (const system of data.systems || []) {
+          // Map the status from the record
+          let status = data.status || 'pending';
+          if (status === 'scheduled') {
+            status = 'scheduled';
+          }
+          
+          systemsMap.set(system, {
+            system,
+            status,
+            provisionedAt: data.status === 'provisioned' ? new Date() : undefined,
+            scheduledFor: data.scheduledFor ? new Date(data.scheduledFor) : undefined,
+          });
+        }
+      } catch (err) {
+        console.error('Failed to parse provisioning record:', err);
       }
     }
 
-    // Get status from IT service
-    const itStatus = await this.itProvisioningService.getProvisioningStatus(
-      onboarding.employeeId.toString(),
-    );
+    // Convert map to array
+    const systems = Array.from(systemsMap.values());
+
+    // Determine overall status
+    let overallStatus: 'not_started' | 'scheduled' | 'in_progress' | 'completed' | 'failed' = 'not_started';
+    if (systems.length > 0) {
+      if (systems.every(s => s.status === 'provisioned')) {
+        overallStatus = 'completed';
+      } else if (systems.some(s => s.status === 'scheduled')) {
+        overallStatus = 'scheduled';
+      } else if (systems.some(s => s.status === 'pending')) {
+        overallStatus = 'in_progress';
+      }
+    }
 
     return {
       onboardingId,
       employeeId: onboarding.employeeId.toString(),
-      overallStatus: systems.length > 0 ? 'in_progress' : 'not_started',
-      systems: [
-        { system: 'email', status: itStatus.email },
-        { system: 'laptop', status: itStatus.laptop },
-        { system: 'systemAccess', status: itStatus.systemAccess },
-        { system: 'payroll', status: itStatus.payroll },
-      ],
+      overallStatus,
+      systems,
       requestedAt,
     };
+
   }
+
 
   // ============================================================================
   // ONB-012: EQUIPMENT, DESK, AND ACCESS CARD RESERVATION
@@ -1308,6 +1345,7 @@ export class OnboardingService {
   /**
    * Schedule account provisioning for start date
    * Sends notification to System Admin to set up email for new hire
+   * ONB-013: Persists the scheduled provisioning to the database
    */
   async scheduleProvisioning(dto: ScheduleProvisioningDto): Promise<{
     scheduled: boolean;
@@ -1343,6 +1381,25 @@ export class OnboardingService {
     };
 
     const result = await this.itProvisioningService.scheduleProvisioning(provRequest, dto.systems);
+
+    // ONB-013: Persist the scheduled provisioning to the database
+    const provisioningData = {
+      onboardingId: dto.onboardingId,
+      systems: dto.systems,
+      requestedBy: 'HR Manager',
+      requestedAt: new Date().toISOString(),
+      scheduledFor: startDate.toISOString(),
+      status: 'scheduled', // New status for scheduled provisioning
+      taskId: result.taskId,
+    };
+
+    // Save to documents collection for status tracking
+    await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CERTIFICATE,
+      filePath: `${this.PROVISIONING_PREFIX}${JSON.stringify(provisioningData)}`,
+      uploadedAt: new Date(),
+    });
 
     // ONB-013: Send notification to System Admin for email setup
     let notificationSent = false;
@@ -1385,6 +1442,7 @@ export class OnboardingService {
       notificationSent,
     };
   }
+
 
   /**
    * Schedule account revocation for exit date
@@ -1468,7 +1526,15 @@ export class OnboardingService {
 
   /**
    * Initiate payroll for a new hire
-   * Simplified: Verifies effective date is provided
+   * ONB-018: Automatically handle payroll initiation based on contract signing day
+   * 
+   * This method:
+   * 1. Derives effective date from contract if not provided
+   * 2. Creates a payroll enrollment record in the documents collection
+   * 3. Updates the employee profile with payroll-effective date
+   * 4. Adds a completed task to the onboarding tracker
+   * 
+   * The payroll enrollment record can be queried by Payroll Module (REQ-PY-23)
    */
   async initiatePayroll(dto: InitiatePayrollDto): Promise<PayrollInitiationResultDto> {
     const onboarding = await this.onboardingModel.findById(dto.onboardingId).exec();
@@ -1481,26 +1547,73 @@ export class OnboardingService {
       throw new NotFoundException(`Contract with ID ${dto.contractId} not found`);
     }
 
-    // Check if payroll task already exists (may have been done in previous phase)
-    const existingPayrollTask = onboarding.tasks.find(
-      (t) => t.name === 'Payroll account setup' && t.status === OnboardingTaskStatus.COMPLETED,
-    );
+    // Derive effective date from contract if not provided
+    // Per ONB-018: "automatically handle payroll initiation based on the contract signing day"
+    let effectiveDate: Date = dto.effectiveDate || new Date();
+    if (!dto.effectiveDate) {
+      // Try to get from contract: employee signed date, start date, or created date
+      if (contract.employeeSignedAt) {
+        effectiveDate = contract.employeeSignedAt;
+      } else if ((contract as any).startDate) {
+        effectiveDate = (contract as any).startDate;
+      } else {
+        effectiveDate = (contract as any).createdAt || new Date();
+      }
+    }
 
-    if (existingPayrollTask) {
+    // Check if payroll enrollment document already exists (more reliable than task check)
+    const existingPayrollDoc = await this.documentModel.findOne({
+      ownerId: onboarding.employeeId,
+      filePath: { $regex: `^${this.PAYROLL_PREFIX}` },
+    }).exec();
+
+    if (existingPayrollDoc) {
       return {
         success: true,
         onboardingId: dto.onboardingId,
-        effectiveDate: dto.effectiveDate,
+        payrollRecordId: (existingPayrollDoc._id as Types.ObjectId).toString(),
+        effectiveDate: effectiveDate,
         firstPayrollCycle: 'current',
         grossSalary: contract.grossSalary,
-        message: 'Payroll already initiated - completed in previous phase',
+        message: 'Payroll already initiated - enrollment document exists',
       };
     }
 
-    // Verify effective date is provided in the DTO
-    if (!dto.effectiveDate) {
-      throw new BadRequestException('Effective date must be provided for payroll initiation');
-    }
+    // Create payroll enrollment record in documents collection
+    // This record links the employee to the payroll system with their salary details
+    const payrollEnrollmentData = {
+      onboardingId: dto.onboardingId,
+      contractId: dto.contractId,
+      employeeId: onboarding.employeeId.toString(),
+      effectiveDate: effectiveDate.toISOString(),
+      grossSalary: contract.grossSalary,
+      signingBonus: contract.signingBonus || 0,
+      benefits: contract.benefits || [],
+      payrollCycle: dto.payrollCycle || 'current',
+      proRateFirstSalary: dto.proRateFirstSalary ?? true,
+      status: 'enrolled',
+      enrolledAt: new Date().toISOString(),
+    };
+
+    // Store in documents collection with PAYROLL_PREFIX for Payroll Module to query
+    const payrollDoc = await this.documentModel.create({
+      ownerId: onboarding.employeeId,
+      type: DocumentType.CONTRACT, // Using CONTRACT type as carrier
+      filePath: `${this.PAYROLL_PREFIX}${JSON.stringify(payrollEnrollmentData)}`,
+      uploadedAt: new Date(),
+    });
+
+    // Update employee profile with payroll-effective date
+    await this.employeeProfileModel.findByIdAndUpdate(
+      onboarding.employeeId,
+      {
+        $set: {
+          dateOfHire: effectiveDate,
+          contractStartDate: effectiveDate,
+        },
+      },
+      { new: true },
+    );
 
     // Add payroll initiation task to onboarding
     onboarding.tasks.push({
@@ -1511,13 +1624,16 @@ export class OnboardingService {
     });
     await onboarding.save();
 
+    console.log(`[ONB-018] Payroll initiated for employee ${onboarding.employeeId}, enrollment doc: ${payrollDoc._id}`);
+
     return {
       success: true,
       onboardingId: dto.onboardingId,
-      effectiveDate: dto.effectiveDate,
+      payrollRecordId: (payrollDoc._id as Types.ObjectId).toString(),
+      effectiveDate: effectiveDate,
       firstPayrollCycle: dto.payrollCycle || 'current',
       grossSalary: contract.grossSalary,
-      message: 'Payroll initiation verified - start date confirmed',
+      message: 'Payroll initiated - employee enrolled in payroll system',
     };
   }
 

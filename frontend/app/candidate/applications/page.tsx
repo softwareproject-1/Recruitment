@@ -325,26 +325,72 @@ export default function CandidateApplications() {
                       <p className="text-sm text-slate-600">{statusDisplay.description}</p>
                     </div>
 
-                    {/* Progress Bar */}
-                    <div className="mt-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-medium text-slate-700">Current Stage: {stageDisplay.label}</span>
-                        <span className="text-sm text-slate-500">{stageDisplay.progress}%</span>
+                    {/* Progress Bar or Rejection Indicator */}
+                    {app.status.toLowerCase() === 'rejected' || app.status.toLowerCase() === 'withdrawn' ? (
+                      /* Rejection/Withdrawal Indicator */
+                      <div className="mt-4">
+                        <div className={`p-4 rounded-lg border-2 ${
+                          app.status.toLowerCase() === 'rejected' 
+                            ? 'bg-red-50 border-red-200' 
+                            : 'bg-slate-50 border-slate-200'
+                        }`}>
+                          <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                              app.status.toLowerCase() === 'rejected'
+                                ? 'bg-red-100'
+                                : 'bg-slate-100'
+                            }`}>
+                              <XCircle className={`w-6 h-6 ${
+                                app.status.toLowerCase() === 'rejected'
+                                  ? 'text-red-600'
+                                  : 'text-slate-600'
+                              }`} />
+                            </div>
+                            <div>
+                              <p className={`font-semibold ${
+                                app.status.toLowerCase() === 'rejected'
+                                  ? 'text-red-800'
+                                  : 'text-slate-800'
+                              }`}>
+                                {app.status.toLowerCase() === 'rejected' 
+                                  ? 'Application Not Successful' 
+                                  : 'Application Withdrawn'}
+                              </p>
+                              <p className={`text-sm ${
+                                app.status.toLowerCase() === 'rejected'
+                                  ? 'text-red-600'
+                                  : 'text-slate-600'
+                              }`}>
+                                {app.status.toLowerCase() === 'rejected'
+                                  ? 'We appreciate your interest. Please consider applying for other positions.'
+                                  : 'You have withdrawn this application.'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <div className="w-full bg-slate-200 rounded-full h-2">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
-                          style={{ width: `${stageDisplay.progress}%` }}
-                        />
+                    ) : (
+                      /* Normal Progress Bar */
+                      <div className="mt-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium text-slate-700">Current Stage: {stageDisplay.label}</span>
+                          <span className="text-sm text-slate-500">{stageDisplay.progress}%</span>
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                            style={{ width: `${stageDisplay.progress}%` }}
+                          />
+                        </div>
+                        {/* Stage Indicators */}
+                        <div className="flex justify-between mt-2 text-xs text-slate-500">
+                          <span>Screening</span>
+                          <span>Dept Interview</span>
+                          <span>HR Interview</span>
+                          <span>Offer</span>
+                        </div>
                       </div>
-                      {/* Stage Indicators */}
-                      <div className="flex justify-between mt-2 text-xs text-slate-500">
-                        <span>Screening</span>
-                        <span>Dept Interview</span>
-                        <span>HR Interview</span>
-                        <span>Offer</span>
-                      </div>
-                    </div>
+                    )}
 
                     {/* Footer */}
                     <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between">

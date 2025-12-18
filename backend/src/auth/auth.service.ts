@@ -394,13 +394,24 @@ export class AuthService {
           updatedAt: (anyRoleObj as any).updatedAt,
         });
         console.warn('signIn - This employee has no active system role!');
+        
+        // OFF-007: If a role exists but is inactive, access has been revoked
+        // Block login for terminated/offboarded employees
+        if (anyRole.isActive === false) {
+          throw new UnauthorizedException('Your system access has been revoked. Please contact HR.');
+        }
       } else {
         console.warn('signIn - No system role document found at all for this employee!');
       }
       } catch (anyRoleError: any) {
+        // If it's an UnauthorizedException, re-throw it to block login
+        if (anyRoleError instanceof UnauthorizedException) {
+          throw anyRoleError;
+        }
         console.error('signIn - Error checking for any role:', anyRoleError);
       }
     }
+
 
     // Ensure roles is always an array and normalize them
     // Wrap in try-catch to ensure we always return something even if role processing fails

@@ -35,6 +35,8 @@ const navItems: NavItem[] = [
   { name: 'Payroll', href: '/payroll', icon: <DollarSign className="w-5 h-5" /> },
 ];
 
+
+
 // Candidate-specific nav items
 const candidateNavItems: NavItem[] = [
   { name: 'My Profile', href: '/candidate/profile', icon: <Users className="w-5 h-5" /> },
