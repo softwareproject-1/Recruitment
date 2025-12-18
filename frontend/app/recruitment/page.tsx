@@ -5,6 +5,8 @@ import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import RouteGuard from '../../components/RouteGuard';
+import { AccountProvisioningPanel } from '../../components/AccountProvisioningPanel';
+
 import {
   UserPlus,
   CheckCircle2,
@@ -772,12 +774,22 @@ export default function Recruitment() {
       : rejectionTemplates[rejectionForm.template as keyof typeof rejectionTemplates];
 
     try {
+      console.log('Rejecting application:', rejectionApplicationId);
       console.log('Rejecting application with message:', rejectionMessage);
-      await recruitmentApi.applications.updateStatus(rejectionApplicationId, {
+      console.log('Rejection payload:', {
         status: ApplicationStatus.REJECTED,
         changedBy: changedById,
         notes: `Rejection: ${rejectionMessage.substring(0, 200)}...`,
       });
+      
+      const response = await recruitmentApi.applications.updateStatus(rejectionApplicationId, {
+        status: ApplicationStatus.REJECTED,
+        changedBy: changedById,
+        notes: `Rejection: ${rejectionMessage.substring(0, 200)}...`,
+      });
+      
+      console.log('Rejection response:', response.data);
+      console.log('Application status after rejection:', response.data?.status);
 
       // Show notification that email was sent
       if (rejectionForm.sendNotification) {
@@ -790,6 +802,8 @@ export default function Recruitment() {
       await fetchApplications();
     } catch (err: any) {
       console.error('Failed to reject application:', err);
+      console.error('Error details:', err.response?.data);
+      console.error('Error status:', err.response?.status);
       setError('Failed to reject application. Please try again.');
     }
   };
@@ -1183,13 +1197,24 @@ export default function Recruitment() {
         role: referralForm.role || undefined,
         level: referralForm.level || undefined,
       });
+      console.log('Referral created successfully for candidate:', referralForm.candidateId);
       setIsReferralModalOpen(false);
       setReferralForm({ referringEmployeeId: '', candidateId: '', role: '', level: '' });
-      await fetchReferrals();
-      await fetchApplications(); // Refresh to show referral status
-      alert('Candidate tagged as referral successfully!');
+      
+      // Refresh applications to get updated isReferral flags
+      await fetchApplications();
+      console.log('Applications refreshed. Checking referrals...');
+      
+      // Log referral applications for debugging
+      const refreshedApps = applications;
+      const referralApps = refreshedApps.filter(app => app.isReferral);
+      console.log('Referral applications count:', referralApps.length);
+      console.log('Referral applications:', referralApps.map(a => ({ id: a._id, candidateId: a.candidateId, isReferral: a.isReferral })));
+      
+      alert('Candidate tagged as referral successfully! The list will update.');
     } catch (err: any) {
       console.error('Failed to create referral:', err);
+      console.error('Error details:', err.response?.data);
       setError(err.response?.data?.message || 'Failed to create referral');
     }
   };
@@ -2499,7 +2524,41 @@ export default function Recruitment() {
                           Apply Template to Onboarding
                         </button>
                       </div>
+
+                      {/* Account Provisioning Panel (ONB-013) */}
+                      <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                        <h4 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                          <Key className="w-5 h-5 text-blue-600" />
+                          Account Provisioning & Access Control (ONB-013)
+                        </h4>
+                        <p className="text-sm text-slate-600 mb-4">
+                          Schedule automated account provisioning (SSO/email/tools) on start date and revocation on exit. 
+                          Cancel onboarding for "no-show" scenarios.
+                        </p>
+                        <AccountProvisioningPanel
+                          onboarding={selectedOnboarding}
+                          onRefresh={async () => {
+                            await refreshOnboardingData();
+                            if (selectedOnboarding) {
+                              try {
+                                const updated = await onboardingApi.tracker.getByOnboardingId(selectedOnboarding.onboardingId);
+                                setSelectedOnboarding(updated.data);
+                              } catch (err) {
+                                console.error('Failed to refresh selected onboarding:', err);
+                              }
+                            }
+                          }}
+                          onSuccess={(message: string) => {
+                            setError(null);
+                            alert('✅ ' + message);
+                          }}
+                          onError={(message: string) => {
+                            setError(message);
+                          }}
+                        />
+                      </div>
                     </div>
+
                   </Card>
                 )}
               </div>

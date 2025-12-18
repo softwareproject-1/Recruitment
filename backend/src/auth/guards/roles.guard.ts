@@ -23,11 +23,15 @@ export class RolesGuard implements CanActivate {
       throw new UnauthorizedException('User not authenticated');
     }
 
-    const userRoles = user.roles || [];
+    const userRoles = (user.roles || []).map((r: string) => r.toLowerCase().trim());
 
-    const hasRequiredRole = requiredRoles.some(role => userRoles.includes(role));
+    // Case-insensitive role matching
+    const hasRequiredRole = requiredRoles.some(role => 
+      userRoles.includes(role.toLowerCase().trim())
+    );
 
     if (!hasRequiredRole) {
+      console.warn(`Role mismatch - Required: [${requiredRoles.join(', ')}], User has: [${user.roles?.join(', ') || 'none'}]`);
       throw new UnauthorizedException('User does not have the required role');
     }
 

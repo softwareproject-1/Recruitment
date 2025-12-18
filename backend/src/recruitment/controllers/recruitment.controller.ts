@@ -58,13 +58,13 @@ export class RecruitmentController {
   }
 
   @Get('templates')
-  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
   async getAllJobTemplates() {
     return this.recruitmentService.getAllJobTemplates();
   }
 
   @Get('templates/:id')
-  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
   async getJobTemplateById(@Param('id') id: string) {
     return this.recruitmentService.getJobTemplateById(id);
   }
@@ -108,13 +108,13 @@ export class RecruitmentController {
   // ==================== REC-004: Hiring Process Stages ====================
 
   @Get('stages')
-  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
   getHiringStages() {
     return this.recruitmentService.getAllStagesWithProgress();
   }
 
   @Get('stages/:stage/progress')
-  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
   getStageProgress(@Param('stage') stage: string) {
     return this.recruitmentService.getStageProgressByName(stage);
   }
@@ -392,13 +392,13 @@ export class RecruitmentController {
   }
 
   @Get('offers')
-  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN, SystemRole.JOB_CANDIDATE)
   async getAllOffers() {
     return this.recruitmentService.getAllOffers();
   }
 
   @Get('offers/:id')
-  @Roles(SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN, SystemRole.JOB_CANDIDATE)
   async getOfferById(@Param('id') id: string) {
     return this.recruitmentService.getOfferById(id);
   }
@@ -440,7 +440,7 @@ export class RecruitmentController {
   // ==================== REC-018: E-signed Offer Letters ====================
 
   @Post('offers/:id/respond')
-  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN, SystemRole.JOB_CANDIDATE)
   async respondToOffer(
     @Param('id') id: string,
     @Body() dto: RespondToOfferDto,
@@ -449,7 +449,7 @@ export class RecruitmentController {
   }
 
   @Post('offers/:id/sign')
-  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN, SystemRole.JOB_CANDIDATE)
   async signOffer(
     @Param('id') id: string,
     @Body() dto: SignOfferDto,
@@ -458,7 +458,7 @@ export class RecruitmentController {
   }
 
   @Get('offers/:id/signature-status')
-  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN)
+  @Roles(SystemRole.HR_EMPLOYEE, SystemRole.HR_MANAGER, SystemRole.HR_ADMIN, SystemRole.SYSTEM_ADMIN, SystemRole.JOB_CANDIDATE)
   async getOfferSignatureStatus(@Param('id') id: string) {
     return this.recruitmentService.getOfferSignatureStatus(id);
   }

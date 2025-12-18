@@ -65,6 +65,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       '/performance/cycles',
       '/performance/disputes',
       '/hr-manager',
+      '/hr-manager/onboarding',
       '/recruitment',
       '/time-management',
       '/leaves',
@@ -123,6 +124,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       '/performance/cycles',
       '/performance/disputes',
       '/hr-manager',
+      '/hr-manager/onboarding',
       '/recruitment',
       '/time-management',
       '/leaves',
@@ -158,7 +160,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/recruitment',
+    defaultRoute: '/',
   },
 
   // HR Manager - Medium-High HR access
@@ -166,6 +168,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
     routes: [
       '/',
       '/hr-manager',
+      '/hr-manager/onboarding',
       '/admin/employee-profile',
       '/admin/employee-profile/change-requests',
       '/employee-profile',
@@ -200,7 +203,7 @@ export const roleAccess: Record<string, RoleAccessConfig> = {
       manageHiringStages: true,
       manageReferrals: true,
     },
-    defaultRoute: '/recruitment',
+    defaultRoute: '/',
   },
 
   // HR Employee - Medium HR access

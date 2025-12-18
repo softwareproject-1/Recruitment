@@ -572,16 +572,20 @@ export const onboardingApi = {
   // ----- ONB-013: Automated Provisioning & Revocation -----
   automation: {
     scheduleProvisioning: (onboardingId: string, data: {
-      scheduledDate: string;
+      startDate: string;
       systems: string[];
     }) => axios.post<{ scheduled: boolean; scheduledFor: string; systems: string[]; taskId: string }>(`/onboarding/${onboardingId}/schedule-provisioning`, data),
 
+
+
     scheduleRevocation: (data: {
       employeeId: string;
-      scheduledDate: string;
-      reason?: string;
+      exitDate: string;
+      reason: 'termination' | 'resignation' | 'no_show' | 'contract_cancelled';
+      revokeImmediately: boolean;
     }) => axios.post<{ scheduled: boolean; scheduledFor: string; taskId: string }>('/onboarding/schedule-revocation', data),
   },
+
 
   // ----- ONB-018: Payroll Initiation -----
   payroll: {

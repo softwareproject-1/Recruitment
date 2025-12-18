@@ -13,7 +13,8 @@ import { Referral, ReferralDocument } from '../models/referral.schema';
 import { Offer, OfferDocument } from '../models/offer.schema';
 import { Contract, ContractDocument } from '../models/contract.schema';
 import { Document, DocumentDocument } from '../models/document.schema';
-import { EmployeeProfile } from '../../employee-profile/models/employee-profile.schema';
+import { EmployeeProfile, EmployeeProfileDocument } from '../../employee-profile/models/employee-profile.schema';
+import { Candidate, CandidateDocument } from '../../employee-profile/models/candidate.schema';
 import { ShiftAssignment } from '../../time-management/models/shift-assignment.schema';
 import { Shift } from '../../time-management/models/shift.schema';
 import { NotificationLog, NotificationLogDocument } from '../../time-management/models/notification-log.schema';
@@ -86,6 +87,8 @@ export class RecruitmentService {
     @InjectModel(Contract.name) private contractModel: Model<ContractDocument>,
     @InjectModel(Document.name) private documentModel: Model<DocumentDocument>,
     @InjectModel(NotificationLog.name) private notificationLogModel: Model<NotificationLogDocument>,
+    @InjectModel(EmployeeProfile.name) private employeeProfileModel: Model<EmployeeProfileDocument>,
+    @InjectModel(Candidate.name) private candidateModel: Model<CandidateDocument>,
     private readonly organizationStructureService: OrganizationStructureService,
     private readonly onboardingService: OnboardingService,
   ) { }
@@ -263,8 +266,42 @@ export class RecruitmentService {
       throw new BadRequestException('Cannot apply to a job that is not published');
     }
 
+    // Resolve the correct candidateId
+    // The frontend may pass EmployeeProfile ID (from user.id when logged in)
+    // We need to find the corresponding Candidate profile
+    let resolvedCandidateId = dto.candidateId;
+
+    // First, check if the provided ID is a Candidate ID
+    let candidate = await this.candidateModel.findById(dto.candidateId).exec();
+    
+    if (!candidate) {
+      // Not a candidate ID - try to find by EmployeeProfile ID
+      // Look up the EmployeeProfile first to get nationalId
+      const employeeProfile = await this.employeeProfileModel.findById(dto.candidateId).exec();
+      
+      if (employeeProfile) {
+        // Find the Candidate with matching nationalId
+        candidate = await this.candidateModel.findOne({ 
+          nationalId: employeeProfile.nationalId 
+        }).exec();
+        
+        if (candidate) {
+          resolvedCandidateId = candidate._id.toString();
+          console.log(`Resolved candidateId from EmployeeProfile: ${dto.candidateId} -> ${resolvedCandidateId}`);
+        } else {
+          // No matching candidate found - create a minimal error message
+          throw new BadRequestException(
+            `No candidate profile found for this user. Please ensure your candidate registration is complete.`
+          );
+        }
+      } else {
+        // Neither Candidate nor EmployeeProfile found
+        throw new BadRequestException(`Invalid candidate ID: ${dto.candidateId}`);
+      }
+    }
+
     const existingApplication = await this.applicationModel.findOne({
-      candidateId: new Types.ObjectId(dto.candidateId),
+      candidateId: new Types.ObjectId(resolvedCandidateId),
       requisitionId: new Types.ObjectId(dto.requisitionId),
     }).exec();
 
@@ -273,7 +310,7 @@ export class RecruitmentService {
     }
 
     const application = new this.applicationModel({
-      candidateId: new Types.ObjectId(dto.candidateId),
+      candidateId: new Types.ObjectId(resolvedCandidateId),
       requisitionId: new Types.ObjectId(dto.requisitionId),
       assignedHr: dto.assignedHr ? new Types.ObjectId(dto.assignedHr) : undefined,
       currentStage: ApplicationStage.SCREENING,
@@ -311,20 +348,12 @@ export class RecruitmentService {
       return candidateId.toString();
     };
 
-    // REC-030: Check which applications are referrals
-    const candidateIdStrings = applications
-      .map(app => getCandidateIdString(app.candidateId))
-      .filter((id): id is string => id != null);
-
-    // Convert to ObjectIds for the query
-    const candidateObjectIds = candidateIdStrings.map(id => new Types.ObjectId(id));
-
-    const referrals = await this.referralModel
-      .find({ candidateId: { $in: candidateObjectIds } })
-      .exec();
-
+    // REC-030: Get ALL referrals from database
+    const allReferrals = await this.referralModel.find().exec();
+    
+    // Create a Set of all referred candidate IDs for fast lookup
     const referredCandidateIds = new Set(
-      referrals.map(ref => ref.candidateId.toString())
+      allReferrals.map(ref => ref.candidateId.toString())
     );
 
     // Mark applications as referrals - add isReferral property dynamically
@@ -346,7 +375,12 @@ export class RecruitmentService {
   async getApplicationsByCandidate(candidateId: string): Promise<ApplicationDocument[]> {
     return this.applicationModel
       .find({ candidateId: new Types.ObjectId(candidateId) })
-      .populate('requisitionId')
+      .populate({
+        path: 'requisitionId',
+        populate: {
+          path: 'templateId',
+        },
+      })
       .exec();
   }
 
