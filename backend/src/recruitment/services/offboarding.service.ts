@@ -1063,8 +1063,10 @@ export class OffboardingService {
 
       // INTEGRATION: Mark as settled in comments to avoid showing in pending list again
       // (Since we cannot change schema/enum to add 'SETTLED' status)
+      // Also update status to APPROVED if it isn't already
       await this.terminationRequestModel.findByIdAndUpdate(terminationId, {
         $set: {
+          status: TerminationStatus.APPROVED, // Ensure status is APPROVED after settlement
           hrComments: `${termination.hrComments || ''}\n\n[System] Final Settlement Processed on ${new Date().toISOString()}`
         }
       });
